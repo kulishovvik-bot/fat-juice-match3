@@ -333,7 +333,7 @@ func play_five_explosions(centers:Array[Vector2i]) -> void:
         var kind:int = board[centers[i].y][centers[i].x]
         var rect := tile_rect(centers[i])
         var origin := rect.position + rect.size * 0.5
-        var flash_color := COLORS[kind]
+        var flash_color: Color = COLORS[kind]
         flash_color.a = 0.72
         var flash := effect_particle(origin,rect.size * 0.72,flash_color)
         burst.tween_property(flash,"scale",Vector2(5.2,5.2),BLAST_FLASH_TIME)
