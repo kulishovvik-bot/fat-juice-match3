@@ -1,8 +1,8 @@
 extends Control
 
 const N = 8
+const ICON_PATHS = ["res://assets/juice.png", "res://assets/zhigulevskoe.png", "res://assets/ohota.png", "res://assets/corvus.png", "res://assets/energy.png"]
 const KINDS = 5
-const ICONS = ["res://assets/juice.svg","res://assets/zhigulevskoe.svg","res://assets/ohota.svg","res://assets/corvus.svg","res://assets/energy.svg"]
 const COLORS = [Color("#e9b44c"),Color("#38a856"),Color("#a16d47"),Color("#d73547"),Color("#e6c14d")]
 var icons: Array[Texture2D] = []
 var board: Array = []
@@ -17,8 +17,6 @@ var message_label: Label
 func _ready() -> void:
 	for path in ICON_PATHS:
 		icons.append(load(path))
-    for path in ICONS:
-        icons.append(load(path))
     build_ui()
     new_game()
 
