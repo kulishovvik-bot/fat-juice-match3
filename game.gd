@@ -15,6 +15,8 @@ var moves_label: Label
 var message_label: Label
 
 func _ready() -> void:
+	for path in ICON_PATHS:
+		icons.append(load(path))
     for path in ICONS:
         icons.append(load(path))
     build_ui()
