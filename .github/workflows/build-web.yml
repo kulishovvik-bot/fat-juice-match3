@@ -35,6 +35,10 @@ jobs:
           mkdir -p "$HOME/.local/share/godot/export_templates/4.4.1.stable"
           unzip -q Godot_v4.4.1-stable_export_templates.tpz
           cp templates/* "$HOME/.local/share/godot/export_templates/4.4.1.stable/"
+      - name: Generate Juice launcher icon
+        run: |
+          python3 -m pip install --user Pillow
+          python3 generate_app_icon.py
       - name: Import assets
         run: timeout 120s godot --headless --path . --editor --quit
       - name: Export HTML5
