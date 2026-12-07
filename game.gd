@@ -18,6 +18,8 @@ var animating := false
 const SWAP_TIME := 0.22
 const CLEAR_TIME := 0.20
 const FALL_TIME := 0.34
+const BLAST_CHARGE_TIME := 0.48
+const BLAST_FLASH_TIME := 0.28
 const SWIPE_THRESHOLD := 24.0
 var touch_origin := Vector2i(-1,-1)
 var touch_start := Vector2.ZERO
@@ -239,13 +241,93 @@ func play_swap(a:Vector2i,b:Vector2i) -> void:
     set_art_visible(a,true)
     set_art_visible(b,true)
 
+func find_five_centers() -> Array[Vector2i]:
+    # Each straight run of five or more has one central detonator.
+    var centers: Array[Vector2i] = []
+    for y in range(N):
+        var x := 0
+        while x < N:
+            var finish := x + 1
+            while finish < N and board[y][finish] == board[y][x]:
+                finish += 1
+            if board[y][x] >= 0 and finish - x >= 5:
+                centers.append(Vector2i(x + int((finish - x - 1) / 2), y))
+            x = finish
+    for x in range(N):
+        var y := 0
+        while y < N:
+            var finish := y + 1
+            while finish < N and board[finish][x] == board[y][x]:
+                finish += 1
+            if board[y][x] >= 0 and finish - y >= 5:
+                var center := Vector2i(x, y + int((finish - y - 1) / 2))
+                if not centers.has(center):
+                    centers.append(center)
+            y = finish
+    return centers
+
+func blast_area(centers:Array[Vector2i]) -> Dictionary:
+    var area := {}
+    for center in centers:
+        for dy in range(-1,2):
+            for dx in range(-1,2):
+                var p := center + Vector2i(dx,dy)
+                if p.x >= 0 and p.x < N and p.y >= 0 and p.y < N:
+                    area[p] = true
+    return area
+
+func play_five_explosions(centers:Array[Vector2i]) -> void:
+    var charging: Array[TextureRect] = []
+    var pulses: Array[ColorRect] = []
+    var charge := create_tween().set_parallel(true)
+    charge.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+    for center in centers:
+        var rect := tile_rect(center)
+        var sprite := floating_icon(board[center.y][center.x],rect.position,rect.size)
+        sprite.z_index = 15
+        set_art_visible(center,false)
+        charging.append(sprite)
+        charge.tween_property(sprite,"modulate",Color(1.0,0.12,0.12,1.0),BLAST_CHARGE_TIME)
+        charge.tween_property(sprite,"scale",Vector2(1.55,1.55),BLAST_CHARGE_TIME)
+    await charge.finished
+    var burst := create_tween().set_parallel(true)
+    burst.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+    for i in range(centers.size()):
+        var rect := tile_rect(centers[i])
+        var flash := ColorRect.new()
+        flash.color = Color(1.0,0.32,0.10,0.85)
+        flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        flash.position = rect.position
+        flash.size = rect.size
+        flash.pivot_offset = rect.size * 0.5
+        flash.z_index = 16
+        animation_layer.add_child(flash)
+        pulses.append(flash)
+        burst.tween_property(flash,"scale",Vector2(3.2,3.2),BLAST_FLASH_TIME)
+        burst.tween_property(flash,"modulate:a",0.0,BLAST_FLASH_TIME)
+        burst.tween_property(charging[i],"scale",Vector2(0.1,0.1),BLAST_FLASH_TIME)
+        burst.tween_property(charging[i],"modulate:a",0.0,BLAST_FLASH_TIME)
+    await burst.finished
+    for sprite in charging:
+        sprite.queue_free()
+    for flash in pulses:
+        flash.queue_free()
+
 func resolve_animated() -> void:
     var combo := 0
+    var explosions := 0
     while true:
         var hits := find_matches()
         if hits.is_empty():
             break
         combo += 1
+        var centers := find_five_centers()
+        if not centers.is_empty():
+            explosions += centers.size()
+            await play_five_explosions(centers)
+            var area := blast_area(centers)
+            for p in area.keys():
+                hits[p] = true
         score += hits.size() * 10 * combo
         score_label.text = "Очки: %d" % score
         moves_label.text = "Ходы: %d" % moves
@@ -254,6 +336,7 @@ func resolve_animated() -> void:
         var sprites: Array[TextureRect] = []
         for p in hits.keys():
             var pos:Vector2i = p
+            # Explosion sprites are already hidden, but all affected cells still clear.
             var rect := tile_rect(pos)
             var sprite := floating_icon(board[pos.y][pos.x],rect.position,rect.size)
             sprites.append(sprite)
@@ -266,7 +349,10 @@ func resolve_animated() -> void:
         for p in hits.keys():
             board[p.y][p.x] = -1
         await fall_animated()
-    message_label.text = "Комбо x%d!" % combo if combo > 1 else "Отлично! Собирай дальше"
+    if explosions > 0:
+        message_label.text = "ВЗРЫВ x%d! Комбо x%d!" % [explosions,combo]
+    else:
+        message_label.text = "Комбо x%d!" % combo if combo > 1 else "Отлично! Собирай дальше"
 
 func fall_animated() -> void:
     var movers: Array[TextureRect] = []
@@ -296,7 +382,7 @@ func fall_animated() -> void:
                 set_art_visible(source,false)
             dest_y -= 1
         for y in range(dest_y,-1,-1):
-            var kind := randi_range(0,KINDS-1)
+            var kind:int = randi_range(0,KINDS-1)
             next_board[y][x] = kind
             var destination := Vector2i(x,y)
             var rect := tile_rect(destination)
