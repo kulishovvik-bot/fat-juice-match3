@@ -19,7 +19,7 @@ const SWAP_TIME := 0.22
 const CLEAR_TIME := 0.20
 const FALL_TIME := 0.34
 const BLAST_CHARGE_TIME := 0.48
-const BLAST_FLASH_TIME := 0.28
+const BLAST_FLASH_TIME := 0.45
 const SWIPE_THRESHOLD := 24.0
 var touch_origin := Vector2i(-1,-1)
 var touch_start := Vector2.ZERO
@@ -81,6 +81,14 @@ func build_ui() -> void:
             tile.focus_mode = Control.FOCUS_NONE
             tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
             tile.size_flags_vertical = Control.SIZE_EXPAND_FILL
+            var glow := TextureRect.new()
+            glow.name = "Glow"
+            glow.texture = load("res://assets/glow.png")
+            glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+            glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+            glow.stretch_mode = TextureRect.STRETCH_SCALE
+            glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+            tile.add_child(glow)
             var art := TextureRect.new()
             art.name = "Art"
             art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -269,49 +277,103 @@ func find_five_centers() -> Array[Vector2i]:
 func blast_area(centers:Array[Vector2i]) -> Dictionary:
     var area := {}
     for center in centers:
-        for dy in range(-1,2):
-            for dx in range(-1,2):
+        for dy in range(-1,3):
+            for dx in range(-1,3):
                 var p := center + Vector2i(dx,dy)
                 if p.x >= 0 and p.x < N and p.y >= 0 and p.y < N:
                     area[p] = true
     return area
 
+func effect_particle(at:Vector2, size:Vector2, tint:Color, rounded:bool = true) -> ColorRect:
+    var particle := ColorRect.new()
+    particle.color = tint
+    particle.position = at - size * 0.5
+    particle.size = size
+    particle.pivot_offset = size * 0.5
+    particle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    particle.z_index = 18
+    if rounded:
+        var shape := StyleBoxFlat.new()
+        shape.bg_color = tint
+        shape.set_corner_radius_all(int(minf(size.x,size.y) * 0.48))
+        particle.add_theme_stylebox_override("panel",shape)
+    animation_layer.add_child(particle)
+    return particle
+
 func play_five_explosions(centers:Array[Vector2i]) -> void:
     var charging: Array[TextureRect] = []
-    var pulses: Array[ColorRect] = []
     var charge := create_tween().set_parallel(true)
     charge.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
     for center in centers:
+        var kind:int = board[center.y][center.x]
         var rect := tile_rect(center)
-        var sprite := floating_icon(board[center.y][center.x],rect.position,rect.size)
+        var sprite := floating_icon(kind,rect.position,rect.size)
         sprite.z_index = 15
         set_art_visible(center,false)
         charging.append(sprite)
-        charge.tween_property(sprite,"modulate",Color(1.0,0.12,0.12,1.0),BLAST_CHARGE_TIME)
-        charge.tween_property(sprite,"scale",Vector2(1.55,1.55),BLAST_CHARGE_TIME)
+        charge.tween_property(sprite,"scale",Vector2(1.65,1.65),BLAST_CHARGE_TIME)
+        if kind == 0:
+            charge.tween_property(sprite,"modulate",Color(1.0,0.17,0.14,1.0),BLAST_CHARGE_TIME)
+        else:
+            charge.tween_property(sprite,"rotation",0.12,BLAST_CHARGE_TIME)
+        # Juice: steam jets from both ears while cheeks inflate.
+        if kind == 0:
+            for side in [-1,1]:
+                for j in range(4):
+                    var start := rect.position + rect.size * Vector2(0.5 + float(side)*0.28,0.34)
+                    var puff := effect_particle(start,Vector2(8.0+j*2.0,8.0+j*2.0),Color(0.93,0.95,1.0,0.85))
+                    var drift := create_tween().set_parallel(true)
+                    drift.tween_property(puff,"position",start + Vector2(float(side)*(14+j*11),-18-j*15),BLAST_CHARGE_TIME)
+                    drift.tween_property(puff,"modulate:a",0.0,BLAST_CHARGE_TIME)
+                    drift.finished.connect(puff.queue_free)
     await charge.finished
     var burst := create_tween().set_parallel(true)
     burst.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
     for i in range(centers.size()):
+        var kind:int = board[centers[i].y][centers[i].x]
         var rect := tile_rect(centers[i])
-        var flash := ColorRect.new()
-        flash.color = Color(1.0,0.32,0.10,0.85)
-        flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        flash.position = rect.position
-        flash.size = rect.size
-        flash.pivot_offset = rect.size * 0.5
-        flash.z_index = 16
-        animation_layer.add_child(flash)
-        pulses.append(flash)
-        burst.tween_property(flash,"scale",Vector2(3.2,3.2),BLAST_FLASH_TIME)
+        var origin := rect.position + rect.size * 0.5
+        var flash_color := COLORS[kind]
+        flash_color.a = 0.72
+        var flash := effect_particle(origin,rect.size * 0.72,flash_color)
+        burst.tween_property(flash,"scale",Vector2(5.2,5.2),BLAST_FLASH_TIME)
         burst.tween_property(flash,"modulate:a",0.0,BLAST_FLASH_TIME)
-        burst.tween_property(charging[i],"scale",Vector2(0.1,0.1),BLAST_FLASH_TIME)
-        burst.tween_property(charging[i],"modulate:a",0.0,BLAST_FLASH_TIME)
+        burst.finished.connect(flash.queue_free)
+        burst.tween_property(charging[i],"scale",Vector2(0.08,0.08),BLAST_FLASH_TIME * 0.65)
+        burst.tween_property(charging[i],"modulate:a",0.0,BLAST_FLASH_TIME * 0.65)
+        # Bottles: glass shards; Corvus: white pouches; energy: bright splashes.
+        # Juice: red-orange sparks from the pressure explosion.
+        for j in range(18):
+            var angle := TAU * float(j) / 18.0 + randf_range(-0.15,0.15)
+            var distance := randf_range(rect.size.x * 0.85,rect.size.x * 2.5)
+            var direction := Vector2(cos(angle),sin(angle))
+            var particle_size := Vector2(8,12)
+            var tint := Color("#ff733a")
+            if kind == 1:
+                tint = Color("#76e5a0")
+                particle_size = Vector2(5,14)
+            elif kind == 2:
+                tint = Color("#d5a26b")
+                particle_size = Vector2(5,14)
+            elif kind == 3:
+                tint = Color("#f4eee0")
+                particle_size = Vector2(14,8)
+            elif kind == 4:
+                tint = Color("#f7d94c")
+                particle_size = Vector2(8,16)
+            var particle := effect_particle(origin,particle_size,tint)
+            particle.rotation = angle if kind != 3 else randf_range(-0.4,0.4)
+            var target := origin + direction * distance - particle_size * 0.5
+            burst.tween_property(particle,"position",target,BLAST_FLASH_TIME)
+            burst.tween_property(particle,"modulate:a",0.0,BLAST_FLASH_TIME)
+            if kind == 4:
+                burst.tween_property(particle,"scale",Vector2(1.8,0.4),BLAST_FLASH_TIME)
+            elif kind == 1 or kind == 2:
+                burst.tween_property(particle,"rotation",particle.rotation + 5.0,BLAST_FLASH_TIME)
+            burst.finished.connect(particle.queue_free)
     await burst.finished
     for sprite in charging:
         sprite.queue_free()
-    for flash in pulses:
-        flash.queue_free()
 
 func resolve_animated() -> void:
     var combo := 0
@@ -445,14 +507,13 @@ func refresh() -> void:
             (tile.get_node("Art") as TextureRect).texture = icons[kind]
             var style := StyleBoxFlat.new()
             style.bg_color = Color(0.0,0.0,0.0,0.0)
-            style.set_corner_radius_all(18)
-            style.set_border_width_all(1 if selected != Vector2i(x,y) else 2)
-            var glow: Color = COLORS[kind]
-            glow.a = 0.28 if selected != Vector2i(x,y) else 0.8
-            style.border_color = glow
-            glow.a = 0.24 if selected != Vector2i(x,y) else 0.55
-            style.shadow_color = glow
-            style.shadow_size = 5 if selected != Vector2i(x,y) else 10
+            style.set_border_width_all(0)
+            style.set_corner_radius_all(0)
+            style.shadow_size = 0
             tile.add_theme_stylebox_override("normal",style)
             tile.add_theme_stylebox_override("hover",style)
             tile.add_theme_stylebox_override("pressed",style)
+            tile.add_theme_stylebox_override("focus",style)
+            var glow:TextureRect = tile.get_node("Glow")
+            glow.modulate.a = 0.34 if selected != Vector2i(x,y) else 0.7
+            glow.self_modulate = COLORS[kind]
