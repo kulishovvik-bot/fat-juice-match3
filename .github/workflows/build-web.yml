@@ -60,3 +60,5 @@ jobs:
           name: FAT_JUICE_MATCH3-WEB
           path: web/
           if-no-files-found: error
+
+# Rebuild after GitHub Pages was enabled
