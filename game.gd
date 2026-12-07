@@ -13,6 +13,11 @@ var moves := 30
 var score_label: Label
 var moves_label: Label
 var message_label: Label
+var animation_layer: Control
+var animating := false
+const SWAP_TIME := 0.22
+const CLEAR_TIME := 0.20
+const FALL_TIME := 0.34
 
 func _ready() -> void:
     for path in ICON_PATHS:
@@ -88,6 +93,10 @@ func build_ui() -> void:
     var spacer2 := Control.new()
     spacer2.size_flags_vertical = Control.SIZE_EXPAND_FILL
     panel.add_child(spacer2)
+    animation_layer = Control.new()
+    animation_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    animation_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    add_child(animation_layer)
     message_label = Label.new()
     message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     message_label.add_theme_font_size_override("font_size",21)
@@ -99,6 +108,8 @@ func build_ui() -> void:
     panel.add_child(restart)
 
 func new_game() -> void:
+    if animating:
+        return
     selected = Vector2i(-1,-1)
     score = 0
     moves = 30
@@ -117,7 +128,7 @@ func new_game() -> void:
     refresh()
 
 func on_tile(x:int,y:int) -> void:
-    if moves <= 0:
+    if animating or moves <= 0:
         return
     var p := Vector2i(x,y)
     if selected.x < 0:
@@ -129,16 +140,138 @@ func on_tile(x:int,y:int) -> void:
     else:
         var a := selected
         selected = Vector2i(-1,-1)
+        animating = true
+        await play_swap(a,p)
         swap(a,p)
+        refresh()
         if find_matches().is_empty():
-            swap(a,p)
             message_label.text = "Нужна комбинация из трёх!"
+            await play_swap(a,p)
+            swap(a,p)
         else:
             moves -= 1
-            resolve()
+            await resolve_animated()
             if moves <= 0:
                 message_label.text = "Игра окончена! Счёт: %d" % score
+        animating = false
     refresh()
+
+func tile_rect(p:Vector2i) -> Rect2:
+    var rect:Rect2 = (tiles[p.y][p.x] as Button).get_global_rect()
+    return Rect2(rect.position - animation_layer.global_position, rect.size)
+
+func floating_icon(kind:int, at:Vector2, dimensions:Vector2) -> TextureRect:
+    var sprite := TextureRect.new()
+    sprite.texture = icons[kind]
+    sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+    sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    sprite.position = at
+    sprite.size = dimensions
+    sprite.pivot_offset = dimensions * 0.5
+    animation_layer.add_child(sprite)
+    return sprite
+
+func set_art_visible(p:Vector2i, visible:bool) -> void:
+    (tiles[p.y][p.x] as Button).get_node("Art").visible = visible
+
+func play_swap(a:Vector2i,b:Vector2i) -> void:
+    var ra := tile_rect(a)
+    var rb := tile_rect(b)
+    var first := floating_icon(board[a.y][a.x],ra.position,ra.size)
+    var second := floating_icon(board[b.y][b.x],rb.position,rb.size)
+    set_art_visible(a,false)
+    set_art_visible(b,false)
+    var tw := create_tween().set_parallel(true)
+    tw.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+    tw.tween_property(first,"position",rb.position,SWAP_TIME)
+    tw.tween_property(second,"position",ra.position,SWAP_TIME)
+    await tw.finished
+    first.queue_free()
+    second.queue_free()
+    set_art_visible(a,true)
+    set_art_visible(b,true)
+
+func resolve_animated() -> void:
+    var combo := 0
+    while true:
+        var hits := find_matches()
+        if hits.is_empty():
+            break
+        combo += 1
+        score += hits.size() * 10 * combo
+        score_label.text = "Очки: %d" % score
+        moves_label.text = "Ходы: %d" % moves
+        var fade := create_tween().set_parallel(true)
+        fade.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+        var sprites: Array[TextureRect] = []
+        for p in hits.keys():
+            var pos:Vector2i = p
+            var rect := tile_rect(pos)
+            var sprite := floating_icon(board[pos.y][pos.x],rect.position,rect.size)
+            sprites.append(sprite)
+            set_art_visible(pos,false)
+            fade.tween_property(sprite,"scale",Vector2(0.05,0.05),CLEAR_TIME)
+            fade.tween_property(sprite,"modulate:a",0.0,CLEAR_TIME)
+        await fade.finished
+        for sprite in sprites:
+            sprite.queue_free()
+        for p in hits.keys():
+            board[p.y][p.x] = -1
+        await fall_animated()
+    message_label.text = "Комбо x%d!" % combo if combo > 1 else "Отлично! Собирай дальше"
+
+func fall_animated() -> void:
+    var movers: Array[TextureRect] = []
+    var targets: Array[Vector2] = []
+    var destinations: Array[Vector2i] = []
+    var next_board: Array = []
+    for y in range(N):
+        var row := []
+        row.resize(N)
+        row.fill(-1)
+        next_board.append(row)
+    for x in range(N):
+        var dest_y := N - 1
+        for source_y in range(N-1,-1,-1):
+            var kind:int = board[source_y][x]
+            if kind < 0:
+                continue
+            next_board[dest_y][x] = kind
+            if dest_y != source_y:
+                var source := Vector2i(x,source_y)
+                var destination := Vector2i(x,dest_y)
+                var source_rect := tile_rect(source)
+                var destination_rect := tile_rect(destination)
+                movers.append(floating_icon(kind,source_rect.position,source_rect.size))
+                targets.append(destination_rect.position)
+                destinations.append(destination)
+                set_art_visible(source,false)
+            dest_y -= 1
+        for y in range(dest_y,-1,-1):
+            var kind := randi_range(0,KINDS-1)
+            next_board[y][x] = kind
+            var destination := Vector2i(x,y)
+            var rect := tile_rect(destination)
+            var offset := float(y-dest_y-1) * rect.size.y
+            movers.append(floating_icon(kind,rect.position - Vector2(0,rect.size.y * 1.4 + offset),rect.size))
+            targets.append(rect.position)
+            destinations.append(destination)
+    board = next_board
+    refresh()
+    for destination in destinations:
+        set_art_visible(destination,false)
+    if not movers.is_empty():
+        var fall := create_tween().set_parallel(true)
+        fall.set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+        for i in range(movers.size()):
+            fall.tween_property(movers[i],"position",targets[i],FALL_TIME)
+        await fall.finished
+        for sprite in movers:
+            sprite.queue_free()
+    for y in range(N):
+        for x in range(N):
+            set_art_visible(Vector2i(x,y),true)
 
 func swap(a:Vector2i,b:Vector2i) -> void:
     var v:int = board[a.y][a.x]
@@ -168,26 +301,6 @@ func find_matches() -> Dictionary:
                     hits[Vector2i(x,i)] = true
             y = e
     return hits
-
-func resolve() -> void:
-    var combo := 0
-    while true:
-        var hits := find_matches()
-        if hits.is_empty():
-            break
-        combo += 1
-        score += hits.size()*10*combo
-        for p in hits.keys():
-            board[p.y][p.x] = -1
-        for x in range(N):
-            var keep := []
-            for y in range(N-1,-1,-1):
-                if board[y][x] >= 0:
-                    keep.append(board[y][x])
-            for y in range(N-1,-1,-1):
-                var idx := N-1-y
-                board[y][x] = keep[idx] if idx < keep.size() else randi_range(0,KINDS-1)
-    message_label.text = "Комбо x%d!" % combo if combo > 1 else "Отлично! Собирай дальше"
 
 func refresh() -> void:
     score_label.text = "Очки: %d" % score
