@@ -1,6 +1,6 @@
 extends Control
 
-const N = 8
+const N = 7
 const ICON_PATHS = ["res://assets/juice.png", "res://assets/zhigulevskoe.png", "res://assets/ohota.png", "res://assets/corvus.png", "res://assets/energy.png"]
 const KINDS = 5
 const COLORS = [Color("#e9b44c"),Color("#38a856"),Color("#a16d47"),Color("#d73547"),Color("#e6c14d")]
@@ -50,7 +50,7 @@ func build_ui() -> void:
     title.add_theme_color_override("font_color",Color("#ffd166"))
     panel.add_child(title)
     var subtitle := Label.new()
-    subtitle.text = "Собери 3 одинаковых предмета!"
+    subtitle.text = "Собери 5 в линию, Г или Т для взрыва!"
     subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     subtitle.add_theme_font_size_override("font_size",20)
     panel.add_child(subtitle)
@@ -249,29 +249,77 @@ func play_swap(a:Vector2i,b:Vector2i) -> void:
     set_art_visible(a,true)
     set_art_visible(b,true)
 
+func special_groups() -> Array:
+    # Recognize straight lines, L and T shapes only; reject zigzags.
+    # Shape templates are 5 cells, rotated/reflected and translated.
+    var templates := [
+        [Vector2i(0,0),Vector2i(1,0),Vector2i(2,0),Vector2i(3,0),Vector2i(4,0)],
+        [Vector2i(0,0),Vector2i(1,0),Vector2i(2,0),Vector2i(2,1),Vector2i(2,2)],
+        [Vector2i(0,0),Vector2i(1,0),Vector2i(2,0),Vector2i(1,1),Vector2i(1,2)]
+    ]
+    var groups: Array = []
+    var signatures := {}
+    for shape in templates:
+        for rotation in range(4):
+            for mirror in range(2):
+                var transformed: Array[Vector2i] = []
+                for p in shape:
+                    var q:Vector2i = p
+                    if mirror == 1:
+                        q.x = -q.x
+                    for turn in range(rotation):
+                        q = Vector2i(-q.y,q.x)
+                    transformed.append(q)
+                var min_x := 999
+                var min_y := 999
+                for p in transformed:
+                    min_x = mini(min_x,p.x)
+                    min_y = mini(min_y,p.y)
+                for i in range(transformed.size()):
+                    transformed[i] -= Vector2i(min_x,min_y)
+                for oy in range(N):
+                    for ox in range(N):
+                        var cells: Array[Vector2i] = []
+                        var valid := true
+                        var kind := -1
+                        for p in transformed:
+                            var q:Vector2i = p + Vector2i(ox,oy)
+                            if q.x >= N or q.y >= N:
+                                valid = false
+                                break
+                            if kind == -1:
+                                kind = board[q.y][q.x]
+                            if kind < 0 or board[q.y][q.x] != kind:
+                                valid = false
+                                break
+                            cells.append(q)
+                        if not valid:
+                            continue
+                        cells.sort_custom(func(c,d): return c.y * N + c.x < d.y * N + d.x)
+                        var key := str(cells)
+                        if signatures.has(key):
+                            continue
+                        signatures[key] = true
+                        var centroid := Vector2.ZERO
+                        for p in cells:
+                            centroid += Vector2(p)
+                        centroid /= float(cells.size())
+                        var center:Vector2i = cells[0]
+                        var distance := 1.0e9
+                        for p in cells:
+                            var dist := Vector2(p).distance_squared_to(centroid)
+                            if dist < distance:
+                                center = p
+                                distance = dist
+                        groups.append({"center":center,"cells":cells,"kind":kind})
+    return groups
+
 func find_five_centers() -> Array[Vector2i]:
-    # Each straight run of five or more has one central detonator.
     var centers: Array[Vector2i] = []
-    for y in range(N):
-        var x := 0
-        while x < N:
-            var finish := x + 1
-            while finish < N and board[y][finish] == board[y][x]:
-                finish += 1
-            if board[y][x] >= 0 and finish - x >= 5:
-                centers.append(Vector2i(x + int((finish - x - 1) / 2), y))
-            x = finish
-    for x in range(N):
-        var y := 0
-        while y < N:
-            var finish := y + 1
-            while finish < N and board[finish][x] == board[y][x]:
-                finish += 1
-            if board[y][x] >= 0 and finish - y >= 5:
-                var center := Vector2i(x, y + int((finish - y - 1) / 2))
-                if not centers.has(center):
-                    centers.append(center)
-            y = finish
+    for group in special_groups():
+        var center:Vector2i = group["center"]
+        if not centers.has(center):
+            centers.append(center)
     return centers
 
 func blast_area(centers:Array[Vector2i]) -> Dictionary:
@@ -383,7 +431,14 @@ func resolve_animated() -> void:
         if hits.is_empty():
             break
         combo += 1
-        var centers := find_five_centers()
+        var groups := special_groups()
+        var centers: Array[Vector2i] = []
+        for group in groups:
+            var center:Vector2i = group["center"]
+            if not centers.has(center):
+                centers.append(center)
+            for p in group["cells"]:
+                hits[p] = true
         if not centers.is_empty():
             explosions += centers.size()
             await play_five_explosions(centers)
