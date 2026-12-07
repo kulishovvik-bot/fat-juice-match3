@@ -16,10 +16,10 @@ var message_label: Label
 var animation_layer: Control
 var animating := false
 const SWAP_TIME := 0.22
-const CLEAR_TIME := 0.20
-const FALL_TIME := 0.34
-const BLAST_CHARGE_TIME := 0.48
-const BLAST_FLASH_TIME := 0.45
+const CLEAR_TIME := 0.30
+const FALL_TIME := 0.42
+const BLAST_CHARGE_TIME := 0.64
+const BLAST_FLASH_TIME := 0.55
 const SWIPE_THRESHOLD := 24.0
 var touch_origin := Vector2i(-1,-1)
 var touch_start := Vector2.ZERO
@@ -201,7 +201,7 @@ func attempt_swap(a:Vector2i,b:Vector2i) -> void:
     await play_swap(a,b)
     swap(a,b)
     refresh()
-    if find_matches().is_empty():
+    if find_matches().is_empty() and special_groups().is_empty():
         message_label.text = "Нужна комбинация из трёх!"
         await play_swap(a,b)
         swap(a,b)
@@ -428,10 +428,10 @@ func resolve_animated() -> void:
     var explosions := 0
     while true:
         var hits := find_matches()
-        if hits.is_empty():
+        var groups := special_groups()
+        if hits.is_empty() and groups.is_empty():
             break
         combo += 1
-        var groups := special_groups()
         var centers: Array[Vector2i] = []
         for group in groups:
             var center:Vector2i = group["center"]
@@ -456,10 +456,19 @@ func resolve_animated() -> void:
             # Explosion sprites are already hidden, but all affected cells still clear.
             var rect := tile_rect(pos)
             var sprite := floating_icon(board[pos.y][pos.x],rect.position,rect.size)
+            sprite.z_index = 12
             sprites.append(sprite)
             set_art_visible(pos,false)
-            fade.tween_property(sprite,"scale",Vector2(0.05,0.05),CLEAR_TIME)
-            fade.tween_property(sprite,"modulate:a",0.0,CLEAR_TIME)
+            fade.tween_property(sprite,"scale",Vector2(1.18,1.18),CLEAR_TIME * 0.36).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+            fade.tween_property(sprite,"scale",Vector2(0.05,0.05),CLEAR_TIME * 0.64).set_delay(CLEAR_TIME * 0.36)
+            fade.tween_property(sprite,"modulate:a",0.0,CLEAR_TIME).set_delay(CLEAR_TIME * 0.12)
+            var center := rect.position + rect.size * 0.5
+            for j in range(5):
+                var angle := TAU * float(j) / 5.0 + randf_range(-0.2,0.2)
+                var particle := effect_particle(center,Vector2(5,5),COLORS[board[pos.y][pos.x]])
+                fade.tween_property(particle,"position",center + Vector2(cos(angle),sin(angle)) * rect.size.x * 0.65,CLEAR_TIME)
+                fade.tween_property(particle,"modulate:a",0.0,CLEAR_TIME)
+                fade.finished.connect(particle.queue_free)
         await fade.finished
         for sprite in sprites:
             sprite.queue_free()
@@ -569,6 +578,7 @@ func refresh() -> void:
             tile.add_theme_stylebox_override("hover",style)
             tile.add_theme_stylebox_override("pressed",style)
             tile.add_theme_stylebox_override("focus",style)
+            tile.add_theme_stylebox_override("disabled",style)
             var glow:TextureRect = tile.get_node("Glow")
-            glow.modulate.a = 0.34 if selected != Vector2i(x,y) else 0.7
+            glow.modulate.a = 0.16 if selected != Vector2i(x,y) else 0.43
             glow.self_modulate = COLORS[kind]
