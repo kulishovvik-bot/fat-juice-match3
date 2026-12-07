@@ -18,6 +18,9 @@ var animating := false
 const SWAP_TIME := 0.22
 const CLEAR_TIME := 0.20
 const FALL_TIME := 0.34
+const SWIPE_THRESHOLD := 24.0
+var touch_origin := Vector2i(-1,-1)
+var touch_start := Vector2.ZERO
 
 func _ready() -> void:
     for path in ICON_PATHS:
@@ -73,6 +76,7 @@ func build_ui() -> void:
         for x in range(N):
             var tile := Button.new()
             tile.custom_minimum_size = Vector2(70,70)
+            tile.focus_mode = Control.FOCUS_NONE
             tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
             tile.size_flags_vertical = Control.SIZE_EXPAND_FILL
             var art := TextureRect.new()
@@ -124,8 +128,43 @@ func new_game() -> void:
                 choices.erase(board[y-1][x])
             row.append(choices.pick_random())
         board.append(row)
-    message_label.text = "Выбери два соседних предмета"
+    touch_origin = Vector2i(-1,-1)
+    message_label.text = "Коснись фишки и проведи пальцем"
     refresh()
+
+func cell_at(screen_pos:Vector2) -> Vector2i:
+    for y in range(N):
+        for x in range(N):
+            if (tiles[y][x] as Button).get_global_rect().has_point(screen_pos):
+                return Vector2i(x,y)
+    return Vector2i(-1,-1)
+
+func _input(event:InputEvent) -> void:
+    if not event is InputEventScreenTouch:
+        return
+    var touch := event as InputEventScreenTouch
+    if touch.pressed:
+        touch_start = touch.position
+        touch_origin = cell_at(touch.position) if not animating else Vector2i(-1,-1)
+    else:
+        var origin := touch_origin
+        touch_origin = Vector2i(-1,-1)
+        if origin.x < 0 or animating:
+            return
+        var delta := touch.position - touch_start
+        if delta.length() < SWIPE_THRESHOLD:
+            return
+        var direction := Vector2i.ZERO
+        if absf(delta.x) > absf(delta.y):
+            direction.x = 1 if delta.x > 0 else -1
+        else:
+            direction.y = 1 if delta.y > 0 else -1
+        var target := origin + direction
+        if target.x < 0 or target.x >= N or target.y < 0 or target.y >= N:
+            return
+        get_viewport().set_input_as_handled()
+        selected = Vector2i(-1,-1)
+        attempt_swap(origin,target)
 
 func on_tile(x:int,y:int) -> void:
     if animating or moves <= 0:
@@ -138,22 +177,30 @@ func on_tile(x:int,y:int) -> void:
     elif absi(selected.x-x)+absi(selected.y-y) != 1:
         selected = p
     else:
-        var a := selected
+        var origin := selected
         selected = Vector2i(-1,-1)
-        animating = true
-        await play_swap(a,p)
-        swap(a,p)
-        refresh()
-        if find_matches().is_empty():
-            message_label.text = "Нужна комбинация из трёх!"
-            await play_swap(a,p)
-            swap(a,p)
-        else:
-            moves -= 1
-            await resolve_animated()
-            if moves <= 0:
-                message_label.text = "Игра окончена! Счёт: %d" % score
-        animating = false
+        attempt_swap(origin,p)
+    refresh()
+
+func attempt_swap(a:Vector2i,b:Vector2i) -> void:
+    if animating or moves <= 0:
+        return
+    animating = true
+    selected = Vector2i(-1,-1)
+    refresh()
+    await play_swap(a,b)
+    swap(a,b)
+    refresh()
+    if find_matches().is_empty():
+        message_label.text = "Нужна комбинация из трёх!"
+        await play_swap(a,b)
+        swap(a,b)
+    else:
+        moves -= 1
+        await resolve_animated()
+        if moves <= 0:
+            message_label.text = "Игра окончена! Счёт: %d" % score
+    animating = false
     refresh()
 
 func tile_rect(p:Vector2i) -> Rect2:
@@ -311,10 +358,15 @@ func refresh() -> void:
             var kind:int = board[y][x]
             (tile.get_node("Art") as TextureRect).texture = icons[kind]
             var style := StyleBoxFlat.new()
-            style.bg_color = COLORS[kind].darkened(0.35)
-            style.set_corner_radius_all(10)
-            style.set_border_width_all(3)
-            style.border_color = Color.WHITE if selected == Vector2i(x,y) else COLORS[kind]
+            style.bg_color = Color(0.0,0.0,0.0,0.0)
+            style.set_corner_radius_all(18)
+            style.set_border_width_all(1 if selected != Vector2i(x,y) else 2)
+            var glow := COLORS[kind]
+            glow.a = 0.28 if selected != Vector2i(x,y) else 0.8
+            style.border_color = glow
+            glow.a = 0.24 if selected != Vector2i(x,y) else 0.55
+            style.shadow_color = glow
+            style.shadow_size = 5 if selected != Vector2i(x,y) else 10
             tile.add_theme_stylebox_override("normal",style)
             tile.add_theme_stylebox_override("hover",style)
             tile.add_theme_stylebox_override("pressed",style)
