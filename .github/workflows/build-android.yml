@@ -68,6 +68,16 @@ jobs:
           echo "Configured Godot settings:"
           grep -E "export/android/" "$HOME/.config/godot/editor_settings-4.4.tres" || true
           timeout 240s godot --headless --verbose --path . --export-debug Android build/FAT_JUICE_MATCH3.apk
+      - name: Align and sign APK with Android APK Signature Scheme v2/v3
+        run: |
+          set -euxo pipefail
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          TOOLS="$SDK/build-tools/35.0.0"
+          mv build/FAT_JUICE_MATCH3.apk build/FAT_JUICE_MATCH3_unaligned.apk
+          "$TOOLS/zipalign" -f -p 4 build/FAT_JUICE_MATCH3_unaligned.apk build/FAT_JUICE_MATCH3_aligned.apk
+          "$TOOLS/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out build/FAT_JUICE_MATCH3.apk build/FAT_JUICE_MATCH3_aligned.apk
+          "$TOOLS/apksigner" verify --verbose --print-certs build/FAT_JUICE_MATCH3.apk
+          "$TOOLS/zipalign" -c -p 4 build/FAT_JUICE_MATCH3.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
