@@ -56,3 +56,15 @@ icon(512).save(assets / "app_icon.png")
 icon(192).save(assets / "launcher_192.png")
 icon(432, True).save(assets / "adaptive_foreground.png")
 Image.new("RGBA",(432,432),(0,0,0,0)).save(assets / "adaptive_background.png")
+
+# Soft radial alpha halo used behind tiles (no cell outlines).
+from PIL import ImageFilter
+glow = Image.new("RGBA",(128,128),(255,255,255,0))
+alpha = Image.new("L",(128,128),0)
+px = alpha.load()
+for y in range(128):
+    for x in range(128):
+        r2 = ((x-63.5)/48.0)**2 + ((y-63.5)/48.0)**2
+        px[x,y] = max(0,min(255,round(210 * (2.718281828**(-2.2*r2)) * max(0,1-r2/2))))
+glow.putalpha(alpha)
+glow.save(assets / "glow.png")
