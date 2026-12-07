@@ -1,38 +1,58 @@
-"""Generate Android launcher artwork using the existing Juice character PNG."""
+"""Generate a larger, background-free Juice head launcher icon."""
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 
-root = Path(__file__).resolve().parent
-assets = root / "assets"
-juice = Image.open(assets / "juice.png").convert("RGBA")
-# The original art has a transparent background; retain its full silhouette.
-bbox = juice.getbbox()
+assets = Path(__file__).resolve().parent / "assets"
+original = Image.open(assets / "juice.png").convert("RGBA")
+# The original tile depicts the full character. Crop to the head and keep alpha.
+w, h = original.size
+head = original.crop((0, 0, w, max(1, round(h * 0.63))))
+bbox = head.getbbox()
 if bbox:
-    juice = juice.crop(bbox)
+    head = head.crop(bbox)
 
-def icon(size: int, adaptive: bool = False) -> Image.Image:
-    im = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    if not adaptive:
-        bg = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-        draw = ImageDraw.Draw(bg)
-        pad = round(size * .035)
-        draw.rounded_rectangle((pad,pad,size-pad,size-pad), radius=round(size*.23), fill=(31,37,51,255))
-        halo = Image.new("RGBA", (size, size), (0,0,0,0))
-        hd = ImageDraw.Draw(halo)
-        hd.ellipse((size*.13,size*.11,size*.87,size*.87), fill=(255,185,59,135))
-        halo = halo.filter(ImageFilter.GaussianBlur(size*.095))
-        im = Image.alpha_composite(bg,halo)
-    max_width = int(size * (.64 if adaptive else .76))
-    max_height = int(size * (.68 if adaptive else .83))
-    art = juice.copy()
-    art.thumbnail((max_width,max_height), Image.Resampling.LANCZOS)
-    x = (size-art.width)//2
-    y = (size-art.height)//2
-    im.alpha_composite(art,(x,y))
-    return im
+# Remove an opaque, nearly uniform backdrop connected to the crop edges.
+# Transparent source pixels remain untouched.
+from collections import deque
+pix = head.load()
+w, h = head.size
+border = [pix[x, 0][:3] for x in range(w)] + [pix[x, h - 1][:3] for x in range(w)]
+border += [pix[0, y][:3] for y in range(h)] + [pix[w - 1, y][:3] for y in range(h)]
+reference = tuple(sorted(c[i] for c in border)[len(border)//2] for i in range(3))
+def near_bg(rgb):
+    return sum((int(rgb[i])-reference[i])**2 for i in range(3)) < 22**2 * 3
+if len([c for c in border if near_bg(c)]) >= len(border)*0.72:
+    seen = set()
+    queue = deque()
+    for x in range(w):
+        queue.append((x,0)); queue.append((x,h-1))
+    for y in range(h):
+        queue.append((0,y)); queue.append((w-1,y))
+    while queue:
+        x,y = queue.popleft()
+        if (x,y) in seen or x<0 or y<0 or x>=w or y>=h:
+            continue
+        seen.add((x,y))
+        r,g,b,a = pix[x,y]
+        if a == 0 or not near_bg((r,g,b)):
+            continue
+        pix[x,y] = (r,g,b,0)
+        queue.extend(((x+1,y),(x-1,y),(x,y+1),(x,y-1)))
+
+bbox = head.getbbox()
+if bbox:
+    head = head.crop(bbox)
+
+def icon(size, adaptive=False):
+    result = Image.new("RGBA", (size,size), (0,0,0,0))
+    # Keep the Android adaptive icon safe zone while maximizing visible head.
+    limit = .68 if adaptive else .94
+    art = head.copy()
+    art.thumbnail((round(size*limit),round(size*limit)), Image.Resampling.LANCZOS)
+    result.alpha_composite(art,((size-art.width)//2,(size-art.height)//2))
+    return result
 
 icon(512).save(assets / "app_icon.png")
 icon(192).save(assets / "launcher_192.png")
-icon(432, adaptive=True).save(assets / "adaptive_foreground.png")
-bg = Image.new("RGBA", (432,432), (31,37,51,255))
-bg.save(assets / "adaptive_background.png")
+icon(432, True).save(assets / "adaptive_foreground.png")
+Image.new("RGBA",(432,432),(0,0,0,0)).save(assets / "adaptive_background.png")
