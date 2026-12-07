@@ -361,7 +361,7 @@ func refresh() -> void:
             style.bg_color = Color(0.0,0.0,0.0,0.0)
             style.set_corner_radius_all(18)
             style.set_border_width_all(1 if selected != Vector2i(x,y) else 2)
-            var glow := COLORS[kind]
+            var glow: Color = COLORS[kind]
             glow.a = 0.28 if selected != Vector2i(x,y) else 0.8
             style.border_color = glow
             glow.a = 0.24 if selected != Vector2i(x,y) else 0.55
