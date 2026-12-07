@@ -77,7 +77,7 @@ func build_ui() -> void:
         var row := []
         for x in range(N):
             var tile := Button.new()
-            tile.custom_minimum_size = Vector2(70,70)
+            tile.custom_minimum_size = Vector2(88,88)
             tile.focus_mode = Control.FOCUS_NONE
             tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
             tile.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -92,10 +92,10 @@ func build_ui() -> void:
             var art := TextureRect.new()
             art.name = "Art"
             art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-            art.offset_left = 3
-            art.offset_top = 3
-            art.offset_right = -3
-            art.offset_bottom = -3
+            art.offset_left = 1
+            art.offset_top = 1
+            art.offset_right = -1
+            art.offset_bottom = -1
             art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
             art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
             art.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -332,19 +332,17 @@ func blast_area(centers:Array[Vector2i]) -> Dictionary:
                     area[p] = true
     return area
 
-func effect_particle(at:Vector2, size:Vector2, tint:Color, rounded:bool = true) -> ColorRect:
-    var particle := ColorRect.new()
-    particle.color = tint
+func effect_particle(at:Vector2, size:Vector2, tint:Color, rounded:bool = true) -> TextureRect:
+    var particle := TextureRect.new()
+    particle.texture = load("res://assets/glow.png")
+    particle.modulate = tint
+    particle.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    particle.stretch_mode = TextureRect.STRETCH_SCALE
     particle.position = at - size * 0.5
     particle.size = size
     particle.pivot_offset = size * 0.5
     particle.mouse_filter = Control.MOUSE_FILTER_IGNORE
     particle.z_index = 18
-    if rounded:
-        var shape := StyleBoxFlat.new()
-        shape.bg_color = tint
-        shape.set_corner_radius_all(int(minf(size.x,size.y) * 0.48))
-        particle.add_theme_stylebox_override("panel",shape)
     animation_layer.add_child(particle)
     return particle
 
@@ -383,16 +381,16 @@ func play_five_explosions(centers:Array[Vector2i]) -> void:
         var origin := rect.position + rect.size * 0.5
         var flash_color: Color = COLORS[kind]
         flash_color.a = 0.72
-        var flash := effect_particle(origin,rect.size * 0.72,flash_color)
-        burst.tween_property(flash,"scale",Vector2(5.2,5.2),BLAST_FLASH_TIME)
+        var flash := effect_particle(origin,rect.size * 1.1,flash_color)
+        burst.tween_property(flash,"scale",Vector2(5.0,5.0),BLAST_FLASH_TIME)
         burst.tween_property(flash,"modulate:a",0.0,BLAST_FLASH_TIME)
         burst.finished.connect(flash.queue_free)
         burst.tween_property(charging[i],"scale",Vector2(0.08,0.08),BLAST_FLASH_TIME * 0.65)
         burst.tween_property(charging[i],"modulate:a",0.0,BLAST_FLASH_TIME * 0.65)
         # Bottles: glass shards; Corvus: white pouches; energy: bright splashes.
         # Juice: red-orange sparks from the pressure explosion.
-        for j in range(18):
-            var angle := TAU * float(j) / 18.0 + randf_range(-0.15,0.15)
+        for j in range(28):
+            var angle := TAU * float(j) / 28.0 + randf_range(-0.15,0.15)
             var distance := randf_range(rect.size.x * 0.85,rect.size.x * 2.5)
             var direction := Vector2(cos(angle),sin(angle))
             var particle_size := Vector2(8,12)
@@ -415,7 +413,7 @@ func play_five_explosions(centers:Array[Vector2i]) -> void:
             burst.tween_property(particle,"position",target,BLAST_FLASH_TIME)
             burst.tween_property(particle,"modulate:a",0.0,BLAST_FLASH_TIME)
             if kind == 4:
-                burst.tween_property(particle,"scale",Vector2(1.8,0.4),BLAST_FLASH_TIME)
+                burst.tween_property(particle,"scale",Vector2(2.4,0.6),BLAST_FLASH_TIME)
             elif kind == 1 or kind == 2:
                 burst.tween_property(particle,"rotation",particle.rotation + 5.0,BLAST_FLASH_TIME)
             burst.finished.connect(particle.queue_free)
@@ -465,7 +463,7 @@ func resolve_animated() -> void:
             var center := rect.position + rect.size * 0.5
             for j in range(5):
                 var angle := TAU * float(j) / 5.0 + randf_range(-0.2,0.2)
-                var particle := effect_particle(center,Vector2(5,5),COLORS[board[pos.y][pos.x]])
+                var particle := effect_particle(center,Vector2(16,16),COLORS[board[pos.y][pos.x]])
                 fade.tween_property(particle,"position",center + Vector2(cos(angle),sin(angle)) * rect.size.x * 0.65,CLEAR_TIME)
                 fade.tween_property(particle,"modulate:a",0.0,CLEAR_TIME)
                 fade.finished.connect(particle.queue_free)
@@ -580,5 +578,5 @@ func refresh() -> void:
             tile.add_theme_stylebox_override("focus",style)
             tile.add_theme_stylebox_override("disabled",style)
             var glow:TextureRect = tile.get_node("Glow")
-            glow.modulate.a = 0.16 if selected != Vector2i(x,y) else 0.43
+            glow.modulate.a = 0.24 if selected != Vector2i(x,y) else 0.62
             glow.self_modulate = COLORS[kind]
