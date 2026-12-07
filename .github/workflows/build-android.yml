@@ -49,12 +49,15 @@ jobs:
           export/android/java_sdk_path = "$JAVA_HOME"
           EOF
           cat "$HOME/.config/godot/editor_settings-4.tres"
+          mkdir -p "$HOME/.config/godot"
+          echo "ANDROID_HOME=${ANDROID_HOME:-/usr/local/lib/android/sdk}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${ANDROID_HOME:-/usr/local/lib/android/sdk}" >> "$GITHUB_ENV"
       - name: Import assets
         run: timeout 120s godot --headless --path . --editor --quit
       - name: Export Android APK
         run: |
           mkdir -p build
-          timeout 240s godot --headless --path . --export-debug Android build/FAT_JUICE_MATCH3.apk
+          timeout 240s godot --headless --verbose --path . --export-debug Android build/FAT_JUICE_MATCH3.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
