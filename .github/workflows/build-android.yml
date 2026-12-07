@@ -40,13 +40,21 @@ jobs:
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
       - name: Configure Godot Android export
         run: |
-          godot --headless --path . --editor --script res://ci_setup.gd
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          EOF
+          cat "$HOME/.config/godot/editor_settings-4.tres"
       - name: Import assets
-        run: godot --headless --path . --editor --quit
+        run: timeout 120s godot --headless --path . --editor --quit
       - name: Export Android APK
         run: |
           mkdir -p build
-          godot --headless --path . --export-debug Android build/FAT_JUICE_MATCH3.apk
+          timeout 240s godot --headless --path . --export-debug Android build/FAT_JUICE_MATCH3.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
