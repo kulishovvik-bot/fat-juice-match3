@@ -39,6 +39,13 @@ jobs:
         run: |
           python3 -m pip install --user Pillow
           python3 generate_app_icon.py
+      - name: Prepare rounded Cyrillic menu font
+        run: |
+          mkdir -p assets
+          curl -fLsS --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/rubik/Rubik%5Bwght%5D.ttf' -o assets/menu_font.ttf || cp /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf assets/menu_font.ttf
+          test -s assets/menu_font.ttf
+          file assets/menu_font.ttf
+
       - name: Import assets
         run: timeout 120s godot --headless --path . --editor --quit
       - name: Export HTML5
