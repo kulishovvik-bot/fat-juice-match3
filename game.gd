@@ -27,6 +27,8 @@ var menu_layer: Control
 var rules_layer: Control
 var levels_layer: Control
 var levels_grid: GridContainer
+var level_buttons: Array[Button] = []
+var level_buttons_created := false
 var max_level_buttons := 60
 var board: Array = []
 var tiles: Array = []
@@ -283,15 +285,11 @@ func build_ui() -> void:
     message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     message_label.add_theme_font_size_override("font_size",21)
     panel.add_child(message_label)
-    var restart := Button.new()
-    restart.text = "НОВАЯ ИГРА"
-    restart.custom_minimum_size.y = 68
-    restart.pressed.connect(new_game)
+    var restart := make_menu_button("НОВАЯ ИГРА",new_game)
+    restart.custom_minimum_size = Vector2(430,72)
     panel.add_child(restart)
-    var menu_button := Button.new()
-    menu_button.text = "ГЛАВНОЕ МЕНЮ"
-    menu_button.custom_minimum_size.y = 58
-    menu_button.pressed.connect(show_menu)
+    var menu_button := make_menu_button("ГЛАВНОЕ МЕНЮ",show_menu)
+    menu_button.custom_minimum_size = Vector2(430,68)
     panel.add_child(menu_button)
     build_victory_ui()
 
@@ -344,6 +342,8 @@ func make_menu_button(text_value:String, callback:Callable) -> Button:
     btn.add_theme_stylebox_override("hover",hover)
     btn.add_theme_stylebox_override("pressed",pressed)
     btn.add_theme_stylebox_override("focus",normal)
+    btn.add_theme_stylebox_override("disabled",normal)
+    btn.focus_mode = Control.FOCUS_NONE
     btn.pressed.connect(callback)
     return btn
 
@@ -452,6 +452,10 @@ func build_levels_ui() -> void:
     stack.add_child(heading)
     var scroll := ScrollContainer.new()
     scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+    scroll.scroll_deadzone = 12
+    scroll.follow_focus = false
     stack.add_child(scroll)
     levels_grid = GridContainer.new()
     levels_grid.columns = 4
@@ -461,24 +465,45 @@ func build_levels_ui() -> void:
     scroll.add_child(levels_grid)
     stack.add_child(make_menu_button("НАЗАД",show_menu))
 
+func ensure_level_buttons() -> void:
+    var required := maxi(max_level_buttons,highest_completed + 8)
+    if level_buttons.size() >= required:
+        return
+    for number in range(level_buttons.size() + 1,required + 1):
+        var btn := make_menu_button(str(number),open_level.bind(number))
+        btn.custom_minimum_size = Vector2(125,110)
+        btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        btn.mouse_filter = Control.MOUSE_FILTER_PASS
+        btn.add_theme_font_size_override("font_size",32)
+        levels_grid.add_child(btn)
+        level_buttons.append(btn)
+
+func update_level_buttons() -> void:
+    for i in range(level_buttons.size()):
+        var number := i + 1
+        var btn := level_buttons[i]
+        var unlocked := number <= highest_completed + 1
+        var passed := number <= highest_completed
+        btn.disabled = not unlocked
+        btn.text = ("◆ %d" % number) if passed else (str(number) if unlocked else "✦ %d" % number)
+        btn.add_theme_color_override("font_color",Color("#663405") if unlocked else Color("#876f4c"))
+        btn.add_theme_color_override("font_disabled_color",Color("#79674b"))
+        btn.add_theme_color_override("font_shadow_color",Color("#ffdf88") if unlocked else Color("#a88c5d"))
+        var normal := btn.get_theme_stylebox("normal") as StyleBoxFlat
+        if normal != null:
+            var gold := normal.duplicate() as StyleBoxFlat
+            gold.bg_color = Color("#d9a83b") if unlocked else Color("#8d7346")
+            gold.border_color = Color("#ffed9f") if unlocked else Color("#aa8c5c")
+            btn.add_theme_stylebox_override("normal",gold)
+            btn.add_theme_stylebox_override("disabled",gold)
+
 func show_levels() -> void:
+    # Construct once; later openings only change visibility and unlock styling.
+    ensure_level_buttons()
+    update_level_buttons()
     menu_layer.visible = false
     rules_layer.visible = false
     levels_layer.visible = true
-    for child in levels_grid.get_children():
-        child.queue_free()
-    for number in range(1,maxi(max_level_buttons,highest_completed + 5) + 1):
-        var btn := Button.new()
-        btn.custom_minimum_size = Vector2(125,110)
-        btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        btn.add_theme_font_size_override("font_size",28)
-        var unlocked := number <= highest_completed + 1
-        btn.text = ("✓ %d" % number) if number <= highest_completed else (str(number) if unlocked else "🔒 %d" % number)
-        btn.disabled = not unlocked
-        if unlocked:
-            btn.add_theme_color_override("font_color",Color("#ffdb77") if number > highest_completed else Color("#81f1a7"))
-            btn.pressed.connect(open_level.bind(number))
-        levels_grid.add_child(btn)
 
 func new_game() -> void:
     if animating:
@@ -914,7 +939,9 @@ func resolve_animated() -> void:
                 gold_spawns.erase(p)
         for spawn in gold_spawns.keys():
             hits.erase(spawn)
-        score += hits.size() * 10 * combo * score_multiplier()
+        # Reward player-triggered matches; cap cascade amplification.
+        var cascade_factor := 1.0 if combo == 1 else 0.60
+        score += roundi(float(hits.size() * 10 * score_multiplier()) * cascade_factor)
         score_label.text = "Очки: %d" % score
         moves_label.text = "Ходы: %d" % moves
         var fade := create_tween().set_parallel(true)
@@ -951,6 +978,24 @@ func resolve_animated() -> void:
     else:
         message_label.text = "Комбо x%d!" % combo if combo > 1 else "Отлично! Собирай дальше"
 
+func pick_refill_kind(next_board:Array,x:int,y:int) -> int:
+    # Favor colors that do not instantly create three in a row.
+    # A small chance of a natural cascade remains for excitement.
+    if randf() < 0.18:
+        return randi_range(0,KINDS-1)
+    var choices: Array[int] = []
+    for kind in range(KINDS):
+        if x >= 2 and next_board[y][x-1] == kind and next_board[y][x-2] == kind:
+            continue
+        if y >= 2 and next_board[y-1][x] == kind and next_board[y-2][x] == kind:
+            continue
+        if y + 2 < H and next_board[y+1][x] == kind and next_board[y+2][x] == kind:
+            continue
+        if y >= 1 and y + 1 < H and next_board[y-1][x] == kind and next_board[y+1][x] == kind:
+            continue
+        choices.append(kind)
+    return choices.pick_random() if not choices.is_empty() else randi_range(0,KINDS-1)
+
 func fall_animated() -> void:
     var movers: Array[TextureRect] = []
     var targets: Array[Vector2] = []
@@ -979,7 +1024,7 @@ func fall_animated() -> void:
                 set_art_visible(source,false)
             dest_y -= 1
         for y in range(dest_y,-1,-1):
-            var kind:int = randi_range(0,KINDS-1)
+            var kind:int = pick_refill_kind(next_board,x,y)
             next_board[y][x] = kind
             var destination := Vector2i(x,y)
             var rect := tile_rect(destination)
@@ -1072,7 +1117,7 @@ func score_multiplier() -> int:
     # Scaling the reward with target/move ratio keeps late levels achievable.
     var turns := maxi(10,30 - (level-1)*3)
     var target := 1000 + (level-1)*300
-    return maxi(1,ceili(float(target) / float(turns * 30)))
+    return maxi(1,ceili(float(target) / float(turns * 38)))
 
 func load_progress() -> void:
     var config := ConfigFile.new()
@@ -1090,11 +1135,7 @@ func save_progress() -> void:
 
 func check_level_end() -> void:
     successful_moves += 1
-    # A successful swap earns a minimum level-adjusted reward, even with no cascade.
-    # This guarantees the target is reachable within the available moves.
-    var turns := maxi(10,30 - (level-1)*3)
-    var minimum_score := ceili(float(level_target) / float(turns)) * successful_moves
-    score = maxi(score,minimum_score)
+    # No automatic score floor: success must come from actual combinations.
     refresh()
     if score >= level_target:
         game_finished = true
