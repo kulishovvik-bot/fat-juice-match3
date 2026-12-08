@@ -13,7 +13,7 @@ adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
 sleep 12
 adb shell pidof "$PKG"
 adb logcat -d -v brief > build/emulator-logcat.txt
-if grep -E "FATAL EXCEPTION|Fatal signal" build/emulator-logcat.txt; then
+if grep -Ei "FATAL EXCEPTION|Fatal signal|SCRIPT ERROR|Parse Error|Failed to load script|GDScript.*error" build/emulator-logcat.txt; then
   echo "Android crash found in logcat"
   exit 1
 fi
