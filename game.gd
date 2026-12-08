@@ -122,20 +122,9 @@ func build_ui() -> void:
     panel.offset_top = 30
     panel.offset_bottom = -25
     add_child(panel)
-    var title := Label.new()
-    title.text = "GOLDEN JUICE"
-    title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    title.add_theme_font_size_override("font_size",43)
-    title.add_theme_color_override("font_color",Color("#fff2b0"))
-    title.add_theme_color_override("font_shadow_color",Color("#4a1f00"))
-    title.add_theme_constant_override("shadow_offset_x",3)
-    title.add_theme_constant_override("shadow_offset_y",4)
-    title.add_theme_color_override("font_outline_color",Color("#5a3005"))
-    title.add_theme_constant_override("outline_size",5)
-    var title_material := ShaderMaterial.new()
-    title_material.shader = load("res://golden_title.gdshader")
-    title.material = title_material
-    panel.add_child(title)
+    var logo_top := make_logo()
+    logo_top.custom_minimum_size = Vector2(640, 96)
+    panel.add_child(logo_top)
     var stats := HBoxContainer.new()
     stats.alignment = BoxContainer.ALIGNMENT_CENTER
     stats.add_theme_constant_override("separation",45)
@@ -160,6 +149,7 @@ func build_ui() -> void:
         for x in range(W):
             var tile := Button.new()
             tile.custom_minimum_size = Vector2(82,82)
+            tile.clip_contents = true
             tile.focus_mode = Control.FOCUS_NONE
             tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
             tile.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -174,10 +164,10 @@ func build_ui() -> void:
             var art := TextureRect.new()
             art.name = "Art"
             art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-            art.offset_left = 0
-            art.offset_top = 0
-            art.offset_right = 0
-            art.offset_bottom = 0
+            art.offset_left = -12
+            art.offset_top = -12
+            art.offset_right = 12
+            art.offset_bottom = 12
             art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
             art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
             art.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -210,56 +200,15 @@ func build_ui() -> void:
 
 func make_logo() -> Control:
     var holder := Control.new()
-    holder.custom_minimum_size = Vector2(640, 165)
+    holder.custom_minimum_size = Vector2(640, 150)
     holder.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-    var back := Label.new()
-    back.text = "GOLDEN JUICE"
-    back.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    back.position = Vector2(9, 36)
-    back.size = Vector2(640, 110)
-    back.add_theme_font_size_override("font_size", 62)
-    back.add_theme_color_override("font_color", Color("#6b2b05"))
-    back.add_theme_color_override("font_outline_color", Color("#341407"))
-    back.add_theme_constant_override("outline_size", 18)
-    holder.add_child(back)
-    var front := Label.new()
-    front.text = "GOLDEN JUICE"
-    front.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    front.position = Vector2(0, 18)
-    front.size = Vector2(640, 110)
-    front.add_theme_font_size_override("font_size", 62)
-    front.add_theme_color_override("font_color", Color("#ffe28b"))
-    front.add_theme_color_override("font_outline_color", Color("#9b570f"))
-    front.add_theme_constant_override("outline_size", 9)
-    var gold_mat := ShaderMaterial.new()
-    gold_mat.shader = load("res://golden_title.gdshader")
-    front.material = gold_mat
-    holder.add_child(front)
-    # Real vector-faceted jewels sit directly on top of the gold letter strokes.
-    var gem_colors := [
-        Color("#f0164d"), Color("#15e8e1"), Color("#3076ff"),
-        Color("#21d46b"), Color("#ed3bb7"), Color("#61efff"),
-        Color("#ef2347"), Color("#6a5cff"), Color("#11e5a1")
-    ]
-    var spots := [
-        Vector2(62, 53), Vector2(133, 87), Vector2(198, 45),
-        Vector2(258, 88), Vector2(319, 53), Vector2(388, 92),
-        Vector2(454, 48), Vector2(518, 90), Vector2(580, 53)
-    ]
-    for i in range(spots.size()):
-        var gem := Control.new()
-        gem.set_script(load("res://gemstone.gd"))
-        gem.size = Vector2(27 + (i % 3) * 7, 27 + (i % 3) * 7)
-        gem.position = spots[i]
-        gem.set("jewel_color", gem_colors[i])
-        gem.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        holder.add_child(gem)
-        var tw := create_tween().set_loops()
-        tw.tween_property(gem, "modulate", Color(1.0,1.0,1.0,0.65), 0.6 + float(i) * 0.09)
-        tw.tween_property(gem, "modulate", Color(1.0,1.0,1.0,1.0), 0.6 + float(i) * 0.09)
-        var tw_scale := create_tween().set_loops()
-        tw_scale.tween_property(gem, "scale", Vector2(1.18,1.18), 1.0 + float(i) * 0.11).set_trans(Tween.TRANS_SINE)
-        tw_scale.tween_property(gem, "scale", Vector2.ONE, 1.0 + float(i) * 0.11).set_trans(Tween.TRANS_SINE)
+    var image := TextureRect.new()
+    image.texture = load("res://assets/golden_logo.png")
+    image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+    image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    holder.add_child(image)
     return holder
 
 func make_menu_button(text_value:String, callback:Callable) -> Button:
