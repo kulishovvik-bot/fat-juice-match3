@@ -2,7 +2,7 @@
 set -euo pipefail
 APK=build/FAT_JUICE_MATCH3.apk
 SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-PKG=$("$SDK/build-tools/35.0.0/aapt" dump badging "$APK" | awk -F "'" '/^package: name=/{print $2; exit}')
+PKG=$("$SDK/build-tools/35.0.0/aapt" dump badging "$APK" | awk -F "'" '/^package: name=/{if (!found) {print $2; found=1}}')
 echo "Detected Android package: $PKG"
 test -n "$PKG"
 adb wait-for-device
