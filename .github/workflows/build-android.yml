@@ -55,6 +55,13 @@ jobs:
           mkdir -p "$HOME/.config/godot"
           echo "ANDROID_HOME=${ANDROID_HOME:-/usr/local/lib/android/sdk}" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=${ANDROID_HOME:-/usr/local/lib/android/sdk}" >> "$GITHUB_ENV"
+      - name: Restore five supplied tile icons
+        run: |
+          set -euo pipefail
+          for name in juice ohota zhigulevskoe corvus energy; do
+            base64 --decode "icon_data/${name}.b64" > "assets/${name}.png"
+            file "assets/${name}.png"
+          done
       - name: Generate Juice launcher icon
         run: |
           python3 -m pip install --user Pillow
