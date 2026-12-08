@@ -1,12 +1,16 @@
 extends Control
 
-const N = 7
+const W = 6
+const H = 7
 const ICON_PATHS = ["res://assets/juice.png", "res://assets/zhigulevskoe.png", "res://assets/ohota.png", "res://assets/corvus.png", "res://assets/energy.png"]
 const KINDS = 5
 const GOLD = 5
 const COLORS = [Color("#e9b44c"),Color("#38a856"),Color("#a16d47"),Color("#d73547"),Color("#e6c14d"),Color("#ffd700")]
 var icons: Array[Texture2D] = []
 var golden_material: ShaderMaterial
+var game_panel: VBoxContainer
+var menu_layer: Control
+var rules_layer: Control
 var board: Array = []
 var tiles: Array = []
 var selected := Vector2i(-1,-1)
@@ -34,16 +38,18 @@ func _ready() -> void:
     golden_material = ShaderMaterial.new()
     golden_material.shader = load("res://gold_juice.gdshader")
     build_ui()
+    build_menu()
     new_game()
+    show_menu()
 
 func four_juice_groups() -> Array:
     var groups: Array = []
     # Exactly four straight Juice tiles; longer lines keep their 5-match power.
-    for y in range(N):
-        for x in range(N-3):
+    for y in range(H):
+        for x in range(W-3):
             if x > 0 and board[y][x-1] == 0:
                 continue
-            if x+4 < N and board[y][x+4] == 0:
+            if x+4 < W and board[y][x+4] == 0:
                 continue
             var valid := true
             for k in range(4):
@@ -52,11 +58,11 @@ func four_juice_groups() -> Array:
                     break
             if valid:
                 groups.append([Vector2i(x,y),Vector2i(x+1,y),Vector2i(x+2,y),Vector2i(x+3,y)])
-    for x in range(N):
-        for y in range(N-3):
+    for x in range(W):
+        for y in range(H-3):
             if y > 0 and board[y-1][x] == 0:
                 continue
-            if y+4 < N and board[y+4][x] == 0:
+            if y+4 < H and board[y+4][x] == 0:
                 continue
             var valid := true
             for k in range(4):
@@ -72,7 +78,7 @@ func gold_area(center:Vector2i) -> Dictionary:
     for dy in range(-1,2):
         for dx in range(-1,2):
             var p := center + Vector2i(dx,dy)
-            if p.x >= 0 and p.x < N and p.y >= 0 and p.y < N:
+            if p.x >= 0 and p.x < W and p.y >= 0 and p.y < H:
                 area[p] = true
     return area
 
@@ -108,6 +114,7 @@ func build_ui() -> void:
     bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     add_child(bg)
     var panel := VBoxContainer.new()
+    game_panel = panel
     panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     panel.add_theme_constant_override("separation",12)
     panel.offset_left = 12
@@ -129,11 +136,6 @@ func build_ui() -> void:
     title_material.shader = load("res://golden_title.gdshader")
     title.material = title_material
     panel.add_child(title)
-    var subtitle := Label.new()
-    subtitle.text = "4 Джуса = Золотой Джус! 5 = взрыв!"
-    subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    subtitle.add_theme_font_size_override("font_size",20)
-    panel.add_child(subtitle)
     var stats := HBoxContainer.new()
     stats.alignment = BoxContainer.ALIGNMENT_CENTER
     stats.add_theme_constant_override("separation",45)
@@ -148,16 +150,16 @@ func build_ui() -> void:
     spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
     panel.add_child(spacer)
     var grid := GridContainer.new()
-    grid.columns = N
+    grid.columns = W
     grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     grid.add_theme_constant_override("h_separation",3)
     grid.add_theme_constant_override("v_separation",3)
     panel.add_child(grid)
-    for y in range(N):
+    for y in range(H):
         var row := []
-        for x in range(N):
+        for x in range(W):
             var tile := Button.new()
-            tile.custom_minimum_size = Vector2(88,88)
+            tile.custom_minimum_size = Vector2(78,78)
             tile.focus_mode = Control.FOCUS_NONE
             tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
             tile.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -200,6 +202,124 @@ func build_ui() -> void:
     restart.custom_minimum_size.y = 68
     restart.pressed.connect(new_game)
     panel.add_child(restart)
+    var menu_button := Button.new()
+    menu_button.text = "ГЛАВНОЕ МЕНЮ"
+    menu_button.custom_minimum_size.y = 58
+    menu_button.pressed.connect(show_menu)
+    panel.add_child(menu_button)
+
+func make_logo() -> Control:
+    var holder := Control.new()
+    holder.custom_minimum_size = Vector2(640, 165)
+    holder.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+    var back := Label.new()
+    back.text = "GOLDEN JUICE"
+    back.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    back.position = Vector2(5, 28)
+    back.size = Vector2(640, 110)
+    back.add_theme_font_size_override("font_size", 62)
+    back.add_theme_color_override("font_color", Color("#7d3e09"))
+    back.add_theme_color_override("font_outline_color", Color("#341407"))
+    back.add_theme_constant_override("outline_size", 12)
+    holder.add_child(back)
+    var front := Label.new()
+    front.text = "GOLDEN JUICE"
+    front.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    front.position = Vector2(0, 18)
+    front.size = Vector2(640, 110)
+    front.add_theme_font_size_override("font_size", 62)
+    front.add_theme_color_override("font_color", Color("#ffe28b"))
+    front.add_theme_color_override("font_outline_color", Color("#9b570f"))
+    front.add_theme_constant_override("outline_size", 6)
+    var gold_mat := ShaderMaterial.new()
+    gold_mat.shader = load("res://golden_title.gdshader")
+    front.material = gold_mat
+    holder.add_child(front)
+    var stones := ["💎", "💚", "💎", "❤️", "💠", "💎", "💚"]
+    var spots := [Vector2(70, 43), Vector2(150, 88), Vector2(242, 38), Vector2(325, 94), Vector2(411, 44), Vector2(510, 93), Vector2(570, 43)]
+    for i in range(stones.size()):
+        var gem := Label.new()
+        gem.text = stones[i]
+        gem.position = spots[i]
+        gem.add_theme_font_size_override("font_size", 21 + (i % 3) * 3)
+        gem.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        holder.add_child(gem)
+        var tw := create_tween().set_loops()
+        tw.tween_property(gem, "modulate:a", 0.42, 0.65 + float(i) * 0.13)
+        tw.tween_property(gem, "modulate:a", 1.0, 0.65 + float(i) * 0.13)
+    return holder
+
+func make_menu_button(text_value:String, callback:Callable) -> Button:
+    var btn := Button.new()
+    btn.text = text_value
+    btn.custom_minimum_size = Vector2(360, 88)
+    btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+    btn.add_theme_font_size_override("font_size", 29)
+    btn.pressed.connect(callback)
+    return btn
+
+func build_menu() -> void:
+    menu_layer = Control.new()
+    menu_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    add_child(menu_layer)
+    var stack := VBoxContainer.new()
+    stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    stack.alignment = BoxContainer.ALIGNMENT_CENTER
+    stack.add_theme_constant_override("separation", 35)
+    menu_layer.add_child(stack)
+    stack.add_child(make_logo())
+    var greeting := Label.new()
+    greeting.text = "Добро пожаловать в золотую игру!"
+    greeting.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    greeting.add_theme_font_size_override("font_size", 27)
+    stack.add_child(greeting)
+    stack.add_child(make_menu_button("ИГРАТЬ", start_game))
+    stack.add_child(make_menu_button("ПРАВИЛА ИГРЫ", show_rules))
+    rules_layer = Control.new()
+    rules_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    rules_layer.visible = false
+    add_child(rules_layer)
+    var dim := ColorRect.new()
+    dim.color = Color(0.035, 0.02, 0.09, 0.91)
+    dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    rules_layer.add_child(dim)
+    var rules_stack := VBoxContainer.new()
+    rules_stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    rules_stack.offset_left = 28
+    rules_stack.offset_right = -28
+    rules_stack.alignment = BoxContainer.ALIGNMENT_CENTER
+    rules_stack.add_theme_constant_override("separation", 24)
+    rules_layer.add_child(rules_stack)
+    var heading := Label.new()
+    heading.text = "ПРАВИЛА ИГРЫ"
+    heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    heading.add_theme_font_size_override("font_size", 38)
+    heading.add_theme_color_override("font_color", Color("#ffda69"))
+    rules_stack.add_child(heading)
+    var rules := Label.new()
+    rules.text = "Соединяй одинаковые фишки, меняя местами соседние.\n\n3 в ряд — фишки исчезают, ты получаешь очки.\n\n4 Джуса в ряд — появляется Золотой Джус.\n\nПередвинь Золотого Джуса — взрыв 3×3.\n\n5 одинаковых фишек — мощная комбинация.\nДля пивных бутылок — взрыв области 4×4.\n\nУ тебя 30 ходов. Набери максимум очков!"
+    rules.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    rules.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    rules.add_theme_font_size_override("font_size", 23)
+    rules_stack.add_child(rules)
+    rules_stack.add_child(make_menu_button("НАЗАД", show_menu))
+
+func show_menu() -> void:
+    if animating:
+        return
+    game_panel.visible = false
+    menu_layer.visible = true
+    rules_layer.visible = false
+
+func show_rules() -> void:
+    menu_layer.visible = false
+    rules_layer.visible = true
+
+func start_game() -> void:
+    menu_layer.visible = false
+    rules_layer.visible = false
+    game_panel.visible = true
+    new_game()
 
 func new_game() -> void:
     if animating:
@@ -208,9 +328,9 @@ func new_game() -> void:
     score = 0
     moves = 30
     board.clear()
-    for y in range(N):
+    for y in range(H):
         var row := []
-        for x in range(N):
+        for x in range(W):
             var choices := range(KINDS)
             if x >= 2 and row[x-1] == row[x-2]:
                 choices.erase(row[x-1])
@@ -219,18 +339,18 @@ func new_game() -> void:
             row.append(choices.pick_random())
         board.append(row)
     touch_origin = Vector2i(-1,-1)
-    message_label.text = "Коснись фишки и проведи пальцем"
+    message_label.text = ""
     refresh()
 
 func cell_at(screen_pos:Vector2) -> Vector2i:
-    for y in range(N):
-        for x in range(N):
+    for y in range(H):
+        for x in range(W):
             if (tiles[y][x] as Button).get_global_rect().has_point(screen_pos):
                 return Vector2i(x,y)
     return Vector2i(-1,-1)
 
 func _input(event:InputEvent) -> void:
-    if not event is InputEventScreenTouch:
+    if not game_panel.visible or not event is InputEventScreenTouch:
         return
     var touch := event as InputEventScreenTouch
     if touch.pressed:
@@ -250,7 +370,7 @@ func _input(event:InputEvent) -> void:
         else:
             direction.y = 1 if delta.y > 0 else -1
         var target := origin + direction
-        if target.x < 0 or target.x >= N or target.y < 0 or target.y >= N:
+        if target.x < 0 or target.x >= W or target.y < 0 or target.y >= H:
             return
         get_viewport().set_input_as_handled()
         selected = Vector2i(-1,-1)
@@ -368,14 +488,14 @@ func special_groups() -> Array:
                     min_y = mini(min_y,p.y)
                 for i in range(transformed.size()):
                     transformed[i] -= Vector2i(min_x,min_y)
-                for oy in range(N):
-                    for ox in range(N):
+                for oy in range(H):
+                    for ox in range(W):
                         var cells: Array[Vector2i] = []
                         var valid := true
                         var kind := -1
                         for p in transformed:
                             var q:Vector2i = p + Vector2i(ox,oy)
-                            if q.x >= N or q.y >= N:
+                            if q.x >= W or q.y >= H:
                                 valid = false
                                 break
                             if kind == -1:
@@ -386,7 +506,7 @@ func special_groups() -> Array:
                             cells.append(q)
                         if not valid:
                             continue
-                        cells.sort_custom(func(c,d): return c.y * N + c.x < d.y * N + d.x)
+                        cells.sort_custom(func(c,d): return c.y * W + c.x < d.y * W + d.x)
                         var key := str(cells)
                         if signatures.has(key):
                             continue
@@ -419,7 +539,7 @@ func blast_area(centers:Array[Vector2i]) -> Dictionary:
         for dy in range(-1,3):
             for dx in range(-1,3):
                 var p := center + Vector2i(dx,dy)
-                if p.x >= 0 and p.x < N and p.y >= 0 and p.y < N:
+                if p.x >= 0 and p.x < W and p.y >= 0 and p.y < H:
                     area[p] = true
     return area
 
@@ -670,14 +790,14 @@ func fall_animated() -> void:
     var targets: Array[Vector2] = []
     var destinations: Array[Vector2i] = []
     var next_board: Array = []
-    for y in range(N):
+    for y in range(H):
         var row := []
-        row.resize(N)
+        row.resize(W)
         row.fill(-1)
         next_board.append(row)
-    for x in range(N):
-        var dest_y := N - 1
-        for source_y in range(N-1,-1,-1):
+    for x in range(W):
+        var dest_y := H - 1
+        for source_y in range(H-1,-1,-1):
             var kind:int = board[source_y][x]
             if kind < 0:
                 continue
@@ -713,8 +833,8 @@ func fall_animated() -> void:
         await fall.finished
         for sprite in movers:
             sprite.queue_free()
-    for y in range(N):
-        for x in range(N):
+    for y in range(H):
+        for x in range(W):
             set_art_visible(Vector2i(x,y),true)
 
 func swap(a:Vector2i,b:Vector2i) -> void:
@@ -724,21 +844,21 @@ func swap(a:Vector2i,b:Vector2i) -> void:
 
 func find_matches() -> Dictionary:
     var hits := {}
-    for y in range(N):
+    for y in range(H):
         var x := 0
-        while x < N:
+        while x < W:
             var e := x+1
-            while e < N and board[y][e] == board[y][x]:
+            while e < W and board[y][e] == board[y][x]:
                 e += 1
             if board[y][x] >= 0 and board[y][x] != GOLD and e-x >= 3:
                 for i in range(x,e):
                     hits[Vector2i(i,y)] = true
             x = e
-    for x in range(N):
+    for x in range(W):
         var y := 0
-        while y < N:
+        while y < H:
             var e := y+1
-            while e < N and board[e][x] == board[y][x]:
+            while e < H and board[e][x] == board[y][x]:
                 e += 1
             if board[y][x] >= 0 and board[y][x] != GOLD and e-y >= 3:
                 for i in range(y,e):
@@ -749,8 +869,8 @@ func find_matches() -> Dictionary:
 func refresh() -> void:
     score_label.text = "Очки: %d" % score
     moves_label.text = "Ходы: %d" % moves
-    for y in range(N):
-        for x in range(N):
+    for y in range(H):
+        for x in range(W):
             var tile:Button = tiles[y][x]
             var kind:int = board[y][x]
             var art:TextureRect = tile.get_node("Art")
