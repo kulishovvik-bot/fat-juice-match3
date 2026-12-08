@@ -140,15 +140,15 @@ func build_ui() -> void:
     panel.add_child(spacer)
     var grid := GridContainer.new()
     grid.columns = W
-    grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    grid.add_theme_constant_override("h_separation",1)
-    grid.add_theme_constant_override("v_separation",1)
+    grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+    grid.add_theme_constant_override("h_separation",4)
+    grid.add_theme_constant_override("v_separation",4)
     panel.add_child(grid)
     for y in range(H):
         var row := []
         for x in range(W):
             var tile := Button.new()
-            tile.custom_minimum_size = Vector2(82,82)
+            tile.custom_minimum_size = Vector2(100,100)
             tile.clip_contents = true
             tile.focus_mode = Control.FOCUS_NONE
             tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -164,10 +164,10 @@ func build_ui() -> void:
             var art := TextureRect.new()
             art.name = "Art"
             art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-            art.offset_left = -12
-            art.offset_top = -12
-            art.offset_right = 12
-            art.offset_bottom = 12
+            art.offset_left = 4
+            art.offset_top = 4
+            art.offset_right = -4
+            art.offset_bottom = -4
             art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
             art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
             art.mouse_filter = Control.MOUSE_FILTER_IGNORE
