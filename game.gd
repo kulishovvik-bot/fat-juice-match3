@@ -48,6 +48,11 @@ const BLAST_FLASH_TIME := 0.55
 const SWIPE_THRESHOLD := 24.0
 var touch_origin := Vector2i(-1,-1)
 var touch_start := Vector2.ZERO
+var transition_layer: Control
+var transition_dim: ColorRect
+var transition_flash: ColorRect
+var transition_title: Label
+var transitioning := false
 var last_player_destination := Vector2i(-1,-1)
 
 var idle_clocks: Array = []
@@ -123,6 +128,7 @@ func _ready() -> void:
     build_ui()
     reset_idle_clocks()
     build_menu()
+    build_transition_layer()
     new_game()
     show_menu()
 
@@ -321,12 +327,14 @@ func make_menu_button(text_value:String, callback:Callable) -> Button:
     btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
     btn.add_theme_font_size_override("font_size", 32 if text_value.length() > 8 else 39)
     btn.add_theme_font_override("font",load("res://assets/menu_font.ttf"))
-    btn.add_theme_color_override("font_color",Color("#76400c"))
+    btn.add_theme_color_override("font_color",Color("#4e2302"))
+    btn.add_theme_color_override("font_outline_color",Color("#8e4908"))
+    btn.add_theme_constant_override("outline_size",2)
     btn.add_theme_color_override("font_hover_color",Color("#673406"))
     btn.add_theme_color_override("font_pressed_color",Color("#522800"))
-    btn.add_theme_color_override("font_shadow_color",Color(1.0,0.88,0.50,0.95))
+    btn.add_theme_color_override("font_shadow_color",Color(1.0,0.84,0.38,0.95))
     btn.add_theme_constant_override("shadow_offset_x",1)
-    btn.add_theme_constant_override("shadow_offset_y",2)
+    btn.add_theme_constant_override("shadow_offset_y",3)
     var normal := StyleBoxTexture.new()
     normal.texture = load("res://assets/gold_ingot_button.svg")
     normal.texture_margin_left = 48
@@ -366,6 +374,10 @@ func build_menu() -> void:
     greeting.text = "Добро пожаловать в золотую игру!"
     greeting.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     greeting.add_theme_font_size_override("font_size", 27)
+    greeting.add_theme_font_override("font",load("res://assets/menu_font.ttf"))
+    greeting.add_theme_color_override("font_color",Color("#ffd36a"))
+    greeting.add_theme_color_override("font_outline_color",Color("#743308"))
+    greeting.add_theme_constant_override("outline_size",3)
     stack.add_child(greeting)
     stack.add_child(make_menu_button("ИГРАТЬ", start_game))
     stack.add_child(make_menu_button("УРОВЕНЬ", show_levels))
@@ -422,15 +434,70 @@ func start_game() -> void:
     open_level(level)
 
 func open_level(chosen_level:int) -> void:
-    if animating or chosen_level < 1 or chosen_level > highest_completed + 1:
+    if animating or transitioning or chosen_level < 1 or chosen_level > highest_completed + 1:
         return
+    transition_to_level(chosen_level)
+
+func build_transition_layer() -> void:
+    transition_layer = Control.new()
+    transition_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    transition_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+    transition_layer.visible = false
+    add_child(transition_layer)
+    transition_dim = ColorRect.new()
+    transition_dim.color = Color(0.055,0.015,0.10,0.0)
+    transition_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    transition_layer.add_child(transition_dim)
+    transition_flash = ColorRect.new()
+    transition_flash.color = Color(1.0,0.78,0.26,0.0)
+    transition_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    transition_layer.add_child(transition_flash)
+    transition_title = Label.new()
+    transition_title.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    transition_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    transition_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    transition_title.add_theme_font_override("font",load("res://assets/menu_font.ttf"))
+    transition_title.add_theme_font_size_override("font_size",57)
+    transition_title.add_theme_color_override("font_color",Color("#ffe681"))
+    transition_title.add_theme_color_override("font_outline_color",Color("#8c4207"))
+    transition_title.add_theme_constant_override("outline_size",5)
+    transition_layer.add_child(transition_title)
+
+func transition_to_level(chosen_level:int) -> void:
+    if transitioning:
+        return
+    transitioning = true
+    transition_layer.visible = true
+    transition_title.text = "УРОВЕНЬ %d" % chosen_level
+    transition_title.modulate.a = 0.0
+    transition_title.scale = Vector2(1.16,1.16)
+    transition_title.pivot_offset = get_viewport_rect().size * 0.5
+    transition_dim.color.a = 0.0
+    transition_flash.color.a = 0.0
+    var darken := create_tween().set_parallel(true)
+    darken.tween_property(transition_dim,"color:a",0.92,0.23)
+    darken.tween_property(transition_flash,"color:a",0.82,0.23).set_trans(Tween.TRANS_CUBIC)
+    await darken.finished
     level = chosen_level
+    save_progress()
     menu_layer.visible = false
     rules_layer.visible = false
     if levels_layer != null:
         levels_layer.visible = false
     game_panel.visible = true
     new_game()
+    var reveal := create_tween().set_parallel(true)
+    reveal.tween_property(transition_flash,"color:a",0.0,0.35)
+    reveal.tween_property(transition_title,"modulate:a",1.0,0.22)
+    reveal.tween_property(transition_title,"scale",Vector2.ONE,0.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+    await reveal.finished
+    await get_tree().create_timer(0.19).timeout
+    var finish := create_tween().set_parallel(true)
+    finish.tween_property(transition_dim,"color:a",0.0,0.32)
+    finish.tween_property(transition_title,"modulate:a",0.0,0.25)
+    await finish.finished
+    transition_layer.visible = false
+    transitioning = false
 
 func build_levels_ui() -> void:
     levels_layer = Control.new()
@@ -453,6 +520,9 @@ func build_levels_ui() -> void:
     heading.text = "ВЫБОР УРОВНЯ"
     heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     heading.add_theme_font_size_override("font_size",38)
+    heading.add_theme_font_override("font",load("res://assets/menu_font.ttf"))
+    heading.add_theme_color_override("font_outline_color",Color("#683007"))
+    heading.add_theme_constant_override("outline_size",4)
     heading.add_theme_color_override("font_color",Color("#ffe08a"))
     stack.add_child(heading)
     var scroll := ScrollContainer.new()
@@ -1197,12 +1267,12 @@ func build_victory_ui() -> void:
     stack.add_child(victory_button)
 
 func next_level() -> void:
-    if animating:
+    if animating or transitioning:
         return
+    var chosen := level
     if score >= level_target:
-        level = mini(level + 1,highest_completed + 1)
-        save_progress()
-    new_game()
+        chosen = mini(level + 1,highest_completed + 1)
+    transition_to_level(chosen)
 
 func award_level() -> void:
     message_label.text = "УРОВЕНЬ ПРОЙДЕН!"
