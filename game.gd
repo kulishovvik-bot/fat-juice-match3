@@ -24,6 +24,9 @@ const SAVE_PATH = "user://golden_juice_progress.cfg"
 var game_panel: VBoxContainer
 var menu_layer: Control
 var rules_layer: Control
+var levels_layer: Control
+var levels_grid: GridContainer
+var max_level_buttons := 60
 var board: Array = []
 var tiles: Array = []
 var selected := Vector2i(-1,-1)
@@ -358,7 +361,9 @@ func build_menu() -> void:
     greeting.add_theme_font_size_override("font_size", 27)
     stack.add_child(greeting)
     stack.add_child(make_menu_button("ИГРАТЬ", start_game))
+    stack.add_child(make_menu_button("УРОВЕНЬ", show_levels))
     stack.add_child(make_menu_button("ПРАВИЛА ИГРЫ", show_rules))
+    build_levels_ui()
     rules_layer = Control.new()
     rules_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     rules_layer.visible = false
@@ -394,18 +399,84 @@ func show_menu() -> void:
     game_panel.visible = false
     if victory_layer != null:
         victory_layer.visible = false
+    if levels_layer != null:
+        levels_layer.visible = false
     menu_layer.visible = true
     rules_layer.visible = false
+    if levels_layer != null:
+        levels_layer.visible = false
 
 func show_rules() -> void:
     menu_layer.visible = false
     rules_layer.visible = true
 
 func start_game() -> void:
+    level = highest_completed + 1
+    open_level(level)
+
+func open_level(chosen_level:int) -> void:
+    if animating or chosen_level < 1 or chosen_level > highest_completed + 1:
+        return
+    level = chosen_level
     menu_layer.visible = false
     rules_layer.visible = false
+    if levels_layer != null:
+        levels_layer.visible = false
     game_panel.visible = true
     new_game()
+
+func build_levels_ui() -> void:
+    levels_layer = Control.new()
+    levels_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    levels_layer.visible = false
+    add_child(levels_layer)
+    var shade := ColorRect.new()
+    shade.color = Color(0.035,0.02,0.09,0.96)
+    shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    levels_layer.add_child(shade)
+    var stack := VBoxContainer.new()
+    stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    stack.offset_left = 22
+    stack.offset_right = -22
+    stack.offset_top = 65
+    stack.offset_bottom = -45
+    stack.add_theme_constant_override("separation",22)
+    levels_layer.add_child(stack)
+    var heading := Label.new()
+    heading.text = "ВЫБОР УРОВНЯ"
+    heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    heading.add_theme_font_size_override("font_size",38)
+    heading.add_theme_color_override("font_color",Color("#ffe08a"))
+    stack.add_child(heading)
+    var scroll := ScrollContainer.new()
+    scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    stack.add_child(scroll)
+    levels_grid = GridContainer.new()
+    levels_grid.columns = 4
+    levels_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    levels_grid.add_theme_constant_override("h_separation",10)
+    levels_grid.add_theme_constant_override("v_separation",12)
+    scroll.add_child(levels_grid)
+    stack.add_child(make_menu_button("НАЗАД",show_menu))
+
+func show_levels() -> void:
+    menu_layer.visible = false
+    rules_layer.visible = false
+    levels_layer.visible = true
+    for child in levels_grid.get_children():
+        child.queue_free()
+    for number in range(1,maxi(max_level_buttons,highest_completed + 5) + 1):
+        var btn := Button.new()
+        btn.custom_minimum_size = Vector2(125,110)
+        btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        btn.add_theme_font_size_override("font_size",28)
+        var unlocked := number <= highest_completed + 1
+        btn.text = ("✓ %d" % number) if number <= highest_completed else (str(number) if unlocked else "🔒 %d" % number)
+        btn.disabled = not unlocked
+        if unlocked:
+            btn.add_theme_color_override("font_color",Color("#ffdb77") if number > highest_completed else Color("#81f1a7"))
+            btn.pressed.connect(open_level.bind(number))
+        levels_grid.add_child(btn)
 
 func new_game() -> void:
     if animating:
@@ -1063,17 +1134,18 @@ func next_level() -> void:
     if animating:
         return
     if score >= level_target:
-        level += 1
+        level = mini(level + 1,highest_completed + 1)
         save_progress()
     new_game()
 
 func award_level() -> void:
     message_label.text = "УРОВЕНЬ ПРОЙДЕН!"
     if level > highest_completed:
-        await animate_emerald_reward()
+        # Save before animation to prevent duplicate rewards after interruptions.
         highest_completed = level
         emerald_count += 1
         save_progress()
+        await animate_emerald_reward()
     victory_title.text = "УРОВЕНЬ %d ПРОЙДЕН!" % level
     victory_button.text = "СЛЕДУЮЩИЙ УРОВЕНЬ"
     victory_layer.visible = true
@@ -1101,14 +1173,36 @@ func animate_emerald_reward() -> void:
     grow.tween_property(reward,"scale",Vector2.ONE,1.35)
     grow.tween_property(reward,"modulate:a",1.0,0.65)
     await grow.finished
-    # Fake 3D yaw using horizontal perspective compression, with glints.
-    var spin := create_tween()
-    spin.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-    spin.tween_property(reward,"scale:x",0.08,0.27)
-    spin.tween_property(reward,"scale:x",1.0,0.27)
-    spin.tween_property(reward,"scale:x",0.08,0.27)
-    spin.tween_property(reward,"scale:x",1.0,0.27)
-    await spin.finished
+    # Thick gemstone coin: show the dark faceted edge when the face turns away.
+    var rim := ColorRect.new()
+    rim.color = Color("#075e39")
+    rim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    rim.size = Vector2(final_size * 0.19,final_size * 0.87)
+    rim.position = Vector2(final_size * 0.5 - rim.size.x * 0.5,final_size * 0.065)
+    rim.visible = false
+    reward.add_child(rim)
+    var rim_gradient := GradientTexture2D.new()
+    var grad := Gradient.new()
+    grad.set_color(0,Color("#043b2c"))
+    grad.set_color(1,Color("#55f2a0"))
+    rim_gradient.gradient = grad
+    rim_gradient.fill = GradientTexture2D.FILL_LINEAR
+    rim_gradient.fill_from = Vector2(0,0)
+    rim_gradient.fill_to = Vector2(1,0)
+    var rim_art := TextureRect.new()
+    rim_art.texture = rim_gradient
+    rim_art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    rim.add_child(rim_art)
+    for frame in range(48):
+        var angle := TAU * float(frame + 1) / 48.0
+        var width_ratio := absf(cos(angle))
+        reward.scale.x = maxf(0.06,width_ratio)
+        rim.visible = width_ratio < 0.55
+        rim.size.x = final_size * 0.19 / maxf(0.12,width_ratio)
+        rim.position.x = final_size * 0.5 - rim.size.x * 0.5
+        await get_tree().create_timer(0.026).timeout
+    reward.scale = Vector2.ONE
+    rim.visible = false
     var destination := emerald_icon.get_global_rect().get_center()
     var fly := create_tween().set_parallel(true)
     fly.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
