@@ -8,9 +8,6 @@ const GOLD = 5
 const COLORS = [Color("#e9b44c"),Color("#38a856"),Color("#a16d47"),Color("#d73547"),Color("#e6c14d"),Color("#ffd700")]
 var icons: Array[Texture2D] = []
 var golden_material: ShaderMaterial
-var blink_shader: Shader
-var juice_blink_frames: Array[Texture2D] = []
-var blink_frame_by_tile: Dictionary = {}
 var game_panel: VBoxContainer
 var menu_layer: Control
 var rules_layer: Control
@@ -63,35 +60,18 @@ func play_idle(art:TextureRect, kind:int) -> void:
     art.rotation = 0.0
     var tw := create_tween()
     idle_tweens[key] = tw
-    if kind == 0 or kind == GOLD:
-        # Actual eye image frames: open -> half -> shut -> half -> open.
-        # Durations sum to exactly 0.70 seconds.
-        tw.tween_callback(func() -> void: set_blink_frame(art,1))
-        tw.tween_interval(0.12)
-        tw.tween_callback(func() -> void: set_blink_frame(art,2))
-        tw.tween_interval(0.16)
-        tw.tween_callback(func() -> void: set_blink_frame(art,2))
-        tw.tween_interval(0.10)
-        tw.tween_callback(func() -> void: set_blink_frame(art,1))
-        tw.tween_interval(0.16)
-        tw.tween_callback(func() -> void: set_blink_frame(art,0))
-        tw.tween_interval(0.16)
-    else:
-        var tilt := deg_to_rad(idle_rng.randf_range(2.0,3.8))
-        if idle_rng.randi_range(0,1) == 0:
-            tilt = -tilt
-        tw.tween_property(art,"rotation",tilt,0.09)
-        tw.tween_property(art,"rotation",-tilt * 0.7,0.11)
-        tw.tween_property(art,"rotation",tilt * 0.35,0.09)
-        tw.tween_property(art,"rotation",0.0,0.12)
+    # Same gentle wobble as the bottles, for Juice and every other tile.
+    var tilt:float = deg_to_rad(idle_rng.randf_range(2.0,3.8))
+    if idle_rng.randi_range(0,1) == 0:
+        tilt = -tilt
+    tw.tween_property(art,"rotation",tilt,0.09)
+    tw.tween_property(art,"rotation",-tilt * 0.7,0.11)
+    tw.tween_property(art,"rotation",tilt * 0.35,0.09)
+    tw.tween_property(art,"rotation",0.0,0.12)
     tw.finished.connect(func() -> void:
         if is_instance_valid(art):
             art.scale = Vector2.ONE
             art.rotation = 0.0
-            if art.material is ShaderMaterial:
-                (art.material as ShaderMaterial).set_shader_parameter("blink",0.0)
-            if juice_blink_frames.size() == 3 and (art.material is ShaderMaterial):
-                set_blink_frame(art,0)
         idle_tweens.erase(key)
     )
 
@@ -108,47 +88,6 @@ func reset_idle_clocks() -> void:
         idle_next.append(next_row)
 
 
-# Bake actual eyelid image frames from the original Juice PNG. This is done
-# once in memory; no GPU texture readback is needed on Android.
-func build_juice_blink_frames() -> void:
-    var source := Image.new()
-    var error := source.load_png_from_buffer(Marshalls.base64_to_raw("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"))
-    if error != OK:
-        push_error("Could not decode Juice sprite for blink animation")
-        return
-    juice_blink_frames.append(ImageTexture.create_from_image(source))
-    for openness in [0.5, 0.0]:
-        var frame:Image = source.duplicate() as Image
-        for center_x in [20.0, 37.0]:
-            for py in range(23, 36):
-                for px in range(int(center_x) - 7, int(center_x) + 8):
-                    if px < 0 or px >= frame.get_width() or py < 0 or py >= frame.get_height():
-                        continue
-                    var dx:float = (float(px) - float(center_x)) / 6.7
-                    var dy:float = (float(py) - 29.2) / 5.2
-                    if dx * dx + dy * dy > 1.0:
-                        continue
-                    var original:Color = source.get_pixel(px,py)
-                    if original.a < 0.5:
-                        continue
-                    # An upper lid moves down over the eye; the cheek, mouth,
-                    # beard and outline are copied unchanged from the original.
-                    var lid_bottom:float = 24.0 + (1.0 - float(openness)) * 10.0
-                    if float(py) > lid_bottom + 0.65:
-                        continue
-                    var skin:Color = source.get_pixel(px, 23)
-                    var edge:float = absf(float(py) - lid_bottom)
-                    var shadow:float = 0.70 if edge < 1.2 else 0.96
-                    var lid:Color = Color(skin.r * shadow,skin.g * shadow,skin.b * shadow,original.a)
-                    var blend:float = clampf((lid_bottom + 0.7 - float(py)) / 1.4,0.0,1.0)
-                    frame.set_pixel(px,py,original.lerp(lid,blend))
-        juice_blink_frames.append(ImageTexture.create_from_image(frame))
-
-func set_blink_frame(art:TextureRect, frame_index:int) -> void:
-    if juice_blink_frames.size() != 3 or not is_instance_valid(art):
-        return
-    art.texture = juice_blink_frames[clampi(frame_index,0,2)]
-
 func _ready() -> void:
     for path in ICON_PATHS:
         icons.append(load(path))
@@ -156,9 +95,7 @@ func _ready() -> void:
     icons.append(icons[0])
     golden_material = ShaderMaterial.new()
     golden_material.shader = load("res://gold_juice.gdshader")
-    blink_shader = load("res://juice_blink.gdshader")
     idle_rng.randomize()
-    build_juice_blink_frames()
     build_ui()
     reset_idle_clocks()
     build_menu()
@@ -960,10 +897,10 @@ func refresh() -> void:
             var tile:Button = tiles[y][x]
             var kind:int = board[y][x]
             var art:TextureRect = tile.get_node("Art")
-            art.texture = juice_blink_frames[0] if (kind == 0 or kind == GOLD) and juice_blink_frames.size() == 3 else icons[kind]
+            art.texture = icons[kind]
             art.modulate = Color.WHITE
-            if kind == GOLD or kind == 0:
-                var wanted_shader:Shader = golden_material.shader if kind == GOLD else blink_shader
+            if kind == GOLD:
+                var wanted_shader:Shader = golden_material.shader
                 var existing:ShaderMaterial = art.material as ShaderMaterial
                 if existing == null or existing.shader != wanted_shader:
                     existing = ShaderMaterial.new()
