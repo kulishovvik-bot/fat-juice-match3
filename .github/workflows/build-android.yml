@@ -66,8 +66,13 @@ jobs:
         run: |
           python3 -m pip install --user Pillow
           python3 generate_app_icon.py
-          python3 generate_golden_logo.py
           test -s assets/golden_logo.png
+          python3 - <<'PY'
+          from PIL import Image
+          im = Image.open('assets/golden_logo.png')
+          assert im.size == (2172, 724), f'Unexpected logo dimensions: {im.size}'
+          print('Using user-supplied two-line logo:', im.size)
+          PY
           test -s assets/launcher_192.png
       - name: Import assets and validate scripts
         run: |
