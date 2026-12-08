@@ -66,6 +66,8 @@ jobs:
         run: |
           python3 -m pip install --user Pillow
           python3 generate_app_icon.py
+          python3 generate_golden_logo.py
+          test -s assets/golden_logo.png
           test -s assets/launcher_192.png
       - name: Import assets and validate scripts
         run: |
