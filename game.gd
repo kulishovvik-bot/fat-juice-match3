@@ -9,6 +9,7 @@ const COLORS = [Color("#e9b44c"),Color("#38a856"),Color("#a16d47"),Color("#d7354
 var icons: Array[Texture2D] = []
 var golden_material: ShaderMaterial
 var emerald_material: ShaderMaterial
+var coin_icon_viewport: SubViewport
 var level := 1
 var highest_completed := 0
 var emerald_count := 0
@@ -206,8 +207,9 @@ func build_ui() -> void:
     emerald_box.add_theme_constant_override("separation",5)
     top_info.add_child(emerald_box)
     emerald_icon = TextureRect.new()
-    emerald_icon.texture = icons[0]
-    emerald_icon.material = emerald_material
+    var icon_coin := create_emerald_coin(192)
+    coin_icon_viewport = icon_coin["viewport"] as SubViewport
+    emerald_icon.texture = coin_icon_viewport.get_texture()
     emerald_icon.custom_minimum_size = Vector2(48,48)
     emerald_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
     emerald_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -1151,13 +1153,78 @@ func award_level() -> void:
     victory_layer.visible = true
     refresh()
 
+func create_emerald_coin(resolution:int) -> Dictionary:
+    # Render a genuine thick 3D emerald coin into a transparent 2D texture.
+    var viewport := SubViewport.new()
+    viewport.size = Vector2i(resolution,resolution)
+    viewport.transparent_bg = true
+    viewport.own_world_3d = true
+    viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+    add_child(viewport)
+    var scene := Node3D.new()
+    viewport.add_child(scene)
+    var spinner := Node3D.new()
+    scene.add_child(spinner)
+
+    var cylinder := CylinderMesh.new()
+    cylinder.top_radius = 0.94
+    cylinder.bottom_radius = 0.94
+    cylinder.height = 0.43
+    cylinder.radial_segments = 32
+    cylinder.rings = 3
+    var edge := MeshInstance3D.new()
+    edge.mesh = cylinder
+    edge.rotation.x = PI * 0.5
+    var edge_material := StandardMaterial3D.new()
+    edge_material.albedo_color = Color("#069b55")
+    edge_material.metallic = 0.53
+    edge_material.roughness = 0.12
+    edge_material.emission_enabled = true
+    edge_material.emission = Color("#005e36")
+    edge_material.emission_energy_multiplier = 0.35
+    edge.material_override = edge_material
+    spinner.add_child(edge)
+
+    var face_shader := ShaderMaterial.new()
+    face_shader.shader = load("res://emerald_coin_face.gdshader")
+    face_shader.set_shader_parameter("face_texture",icons[0])
+    for side in range(2):
+        var face := MeshInstance3D.new()
+        var quad := QuadMesh.new()
+        quad.size = Vector2(1.84,1.84)
+        face.mesh = quad
+        face.material_override = face_shader
+        face.position.z = 0.221 if side == 0 else -0.221
+        if side == 1:
+            face.rotation.y = PI
+        spinner.add_child(face)
+
+    var camera := Camera3D.new()
+    camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+    camera.size = 2.55
+    camera.position = Vector3(0,0,4)
+    camera.look_at(Vector3.ZERO,Vector3.UP)
+    viewport.add_child(camera)
+    camera.current = true
+    var key_light := DirectionalLight3D.new()
+    key_light.rotation_degrees = Vector3(-35,-35,0)
+    key_light.light_energy = 2.0
+    viewport.add_child(key_light)
+    var fill := OmniLight3D.new()
+    fill.position = Vector3(-1.3,1.5,2.0)
+    fill.light_energy = 1.7
+    viewport.add_child(fill)
+    return {"viewport":viewport,"spinner":spinner}
+
 func animate_emerald_reward() -> void:
     var grid_center := (tiles[2][2] as Button).get_global_rect().get_center()
     var cell_size := (tiles[0][0] as Button).size.x
     var final_size := cell_size * 3.0
+    var coin := create_emerald_coin(512)
+    var coin_viewport := coin["viewport"] as SubViewport
+    var spinner := coin["spinner"] as Node3D
     var reward := TextureRect.new()
-    reward.texture = icons[0]
-    reward.material = emerald_material
+    reward.texture = coin_viewport.get_texture()
     reward.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
     reward.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
     reward.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1173,36 +1240,10 @@ func animate_emerald_reward() -> void:
     grow.tween_property(reward,"scale",Vector2.ONE,1.35)
     grow.tween_property(reward,"modulate:a",1.0,0.65)
     await grow.finished
-    # Thick gemstone coin: show the dark faceted edge when the face turns away.
-    var rim := ColorRect.new()
-    rim.color = Color("#075e39")
-    rim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    rim.size = Vector2(final_size * 0.19,final_size * 0.87)
-    rim.position = Vector2(final_size * 0.5 - rim.size.x * 0.5,final_size * 0.065)
-    rim.visible = false
-    reward.add_child(rim)
-    var rim_gradient := GradientTexture2D.new()
-    var grad := Gradient.new()
-    grad.set_color(0,Color("#043b2c"))
-    grad.set_color(1,Color("#55f2a0"))
-    rim_gradient.gradient = grad
-    rim_gradient.fill = GradientTexture2D.FILL_LINEAR
-    rim_gradient.fill_from = Vector2(0,0)
-    rim_gradient.fill_to = Vector2(1,0)
-    var rim_art := TextureRect.new()
-    rim_art.texture = rim_gradient
-    rim_art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    rim.add_child(rim_art)
-    for frame in range(48):
-        var angle := TAU * float(frame + 1) / 48.0
-        var width_ratio := absf(cos(angle))
-        reward.scale.x = maxf(0.06,width_ratio)
-        rim.visible = width_ratio < 0.55
-        rim.size.x = final_size * 0.19 / maxf(0.12,width_ratio)
-        rim.position.x = final_size * 0.5 - rim.size.x * 0.5
-        await get_tree().create_timer(0.026).timeout
-    reward.scale = Vector2.ONE
-    rim.visible = false
+    var spin := create_tween()
+    spin.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+    spin.tween_property(spinner,"rotation:y",TAU,1.8)
+    await spin.finished
     var destination := emerald_icon.get_global_rect().get_center()
     var fly := create_tween().set_parallel(true)
     fly.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
@@ -1210,6 +1251,7 @@ func animate_emerald_reward() -> void:
     fly.tween_property(reward,"scale",Vector2(0.10,0.10),0.78)
     await fly.finished
     reward.queue_free()
+    coin_viewport.queue_free()
     var pulse := create_tween()
     emerald_icon.pivot_offset = emerald_icon.size * 0.5
     pulse.tween_property(emerald_icon,"scale",Vector2(1.45,1.45),0.14)
