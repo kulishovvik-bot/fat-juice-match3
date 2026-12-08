@@ -124,23 +124,23 @@ func build_juice_blink_frames() -> void:
                 for px in range(int(center_x) - 7, int(center_x) + 8):
                     if px < 0 or px >= frame.get_width() or py < 0 or py >= frame.get_height():
                         continue
-                    var dx := (float(px) - center_x) / 6.7
-                    var dy := (float(py) - 29.2) / 5.2
+                    var dx:float = (float(px) - float(center_x)) / 6.7
+                    var dy:float = (float(py) - 29.2) / 5.2
                     if dx * dx + dy * dy > 1.0:
                         continue
-                    var original := source.get_pixel(px,py)
+                    var original:Color = source.get_pixel(px,py)
                     if original.a < 0.5:
                         continue
                     # An upper lid moves down over the eye; the cheek, mouth,
                     # beard and outline are copied unchanged from the original.
-                    var lid_bottom := 24.0 + (1.0 - float(openness)) * 10.0
+                    var lid_bottom:float = 24.0 + (1.0 - float(openness)) * 10.0
                     if float(py) > lid_bottom + 0.65:
                         continue
-                    var skin := source.get_pixel(px, 23)
-                    var edge := abs(float(py) - lid_bottom)
-                    var shadow := 0.70 if edge < 1.2 else 0.96
-                    var lid := Color(skin.r * shadow,skin.g * shadow,skin.b * shadow,original.a)
-                    var blend := clampf((lid_bottom + 0.7 - float(py)) / 1.4,0.0,1.0)
+                    var skin:Color = source.get_pixel(px, 23)
+                    var edge:float = absf(float(py) - lid_bottom)
+                    var shadow:float = 0.70 if edge < 1.2 else 0.96
+                    var lid:Color = Color(skin.r * shadow,skin.g * shadow,skin.b * shadow,original.a)
+                    var blend:float = clampf((lid_bottom + 0.7 - float(py)) / 1.4,0.0,1.0)
                     frame.set_pixel(px,py,original.lerp(lid,blend))
         juice_blink_frames.append(ImageTexture.create_from_image(frame))
 
