@@ -268,6 +268,7 @@ func make_menu_button(text_value:String, callback:Callable) -> Button:
     btn.custom_minimum_size = Vector2(430, 104)
     btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
     btn.add_theme_font_size_override("font_size", 32 if text_value.length() > 8 else 39)
+    btn.add_theme_font_override("font",load("res://assets/menu_font.ttf"))
     btn.add_theme_color_override("font_color",Color("#76400c"))
     btn.add_theme_color_override("font_hover_color",Color("#673406"))
     btn.add_theme_color_override("font_pressed_color",Color("#522800"))
@@ -777,9 +778,11 @@ func resolve_animated() -> void:
                     blocked = true
             if blocked:
                 continue
+            if gold_spawns.has(spawn):
+                continue
             # Keep one of the four tiles and turn it gold after clearing.
             gold_spawns[spawn] = GOLD + int(four["kind"])
-            for p in four:
+            for p in cells:
                 if p != spawn:
                     hits[p] = true
             hits.erase(spawn)
