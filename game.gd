@@ -7,6 +7,8 @@ const KINDS = 5
 const GOLD = 5 # Gold variants occupy 5..9, matching the five base kinds
 const COLORS = [Color("#e9b44c"),Color("#38a856"),Color("#a16d47"),Color("#d73547"),Color("#e6c14d"),Color("#ffd700"),Color("#ffd700"),Color("#ffd700"),Color("#ffd700"),Color("#ffd700")]
 var icons: Array[Texture2D] = []
+var approved_gold_texture: Texture2D
+var approved_play_texture: Texture2D
 var golden_material: ShaderMaterial
 var emerald_material: ShaderMaterial
 var coin_icon_viewport: SubViewport
@@ -320,37 +322,65 @@ func make_logo() -> Control:
     holder.add_child(image)
     return holder
 
+func approved_gold_image(blank_center:bool) -> Texture2D:
+    if blank_center and approved_gold_texture != null:
+        return approved_gold_texture
+    if not blank_center and approved_play_texture != null:
+        return approved_play_texture
+    var image := (load("res://assets/approved_gold_button.jpg") as Texture2D).get_image()
+    image.convert(Image.FORMAT_RGBA8)
+    var width := image.get_width()
+    var height := image.get_height()
+    for y in range(height):
+        for x in range(width):
+            var p := image.get_pixel(x,y)
+            var u := float(x)/float(width)
+            var v := float(y)/float(height)
+            if blank_center and u > 0.21 and u < 0.79 and v > 0.17 and v < 0.82:
+                var sample_y := clampi(int(float(height)*(0.12+0.065*sin(float(x)*0.071+float(y)*0.11))),1,height-2)
+                p = image.get_pixel(x,sample_y)
+            if p.r > 0.91 and p.g > 0.91 and p.b > 0.91 and absf(p.r-p.g) < 0.045:
+                p.a = 0.0
+            image.set_pixel(x,y,p)
+    var result := ImageTexture.create_from_image(image)
+    if blank_center:
+        approved_gold_texture = result
+    else:
+        approved_play_texture = result
+    return result
+
 func make_menu_button(text_value:String, callback:Callable) -> Button:
     var btn := Button.new()
-    btn.text = text_value
-    btn.custom_minimum_size = Vector2(430, 104)
+    var is_play := text_value == "ИГРАТЬ"
+    btn.text = "" if is_play else text_value
+    btn.custom_minimum_size = Vector2(430,104)
     btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-    btn.add_theme_font_size_override("font_size", 32 if text_value.length() > 8 else 39)
+    btn.add_theme_font_size_override("font_size",32 if text_value.length() > 8 else 39)
     btn.add_theme_font_override("font",load("res://assets/menu_font.ttf"))
-    btn.add_theme_color_override("font_color",Color("#4e2302"))
-    btn.add_theme_color_override("font_outline_color",Color("#8e4908"))
-    btn.add_theme_constant_override("outline_size",2)
-    btn.add_theme_color_override("font_hover_color",Color("#673406"))
-    btn.add_theme_color_override("font_pressed_color",Color("#522800"))
-    btn.add_theme_color_override("font_shadow_color",Color(1.0,0.84,0.38,0.95))
-    btn.add_theme_constant_override("shadow_offset_x",1)
+    btn.add_theme_color_override("font_color",Color("#4a1b00"))
+    btn.add_theme_color_override("font_outline_color",Color("#f9bb40"))
+    btn.add_theme_constant_override("outline_size",3)
+    btn.add_theme_color_override("font_hover_color",Color("#532100"))
+    btn.add_theme_color_override("font_pressed_color",Color("#331400"))
+    btn.add_theme_color_override("font_shadow_color",Color("#6b2b00"))
+    btn.add_theme_constant_override("shadow_offset_x",2)
     btn.add_theme_constant_override("shadow_offset_y",3)
     var normal := StyleBoxTexture.new()
-    normal.texture = load("res://assets/gold_ingot_button.svg")
-    normal.texture_margin_left = 48
-    normal.texture_margin_right = 48
-    normal.texture_margin_top = 34
-    normal.texture_margin_bottom = 34
-    normal.content_margin_left = 25
-    normal.content_margin_right = 25
-    normal.content_margin_top = 15
-    normal.content_margin_bottom = 15
+    normal.texture = approved_gold_image(not is_play)
+    normal.texture_margin_left = 25
+    normal.texture_margin_right = 25
+    normal.texture_margin_top = 18
+    normal.texture_margin_bottom = 18
+    normal.content_margin_left = 20
+    normal.content_margin_right = 20
+    normal.content_margin_top = 10
+    normal.content_margin_bottom = 10
     var hover := normal.duplicate() as StyleBoxTexture
-    hover.modulate_color = Color(1.13,1.10,1.04,1.0)
+    hover.modulate_color = Color(1.09,1.08,1.02,1)
     var pressed := normal.duplicate() as StyleBoxTexture
-    pressed.modulate_color = Color(0.75,0.70,0.60,1.0)
+    pressed.modulate_color = Color(0.76,0.72,0.65,1)
     var disabled := normal.duplicate() as StyleBoxTexture
-    disabled.modulate_color = Color(0.58,0.54,0.47,1.0)
+    disabled.modulate_color = Color(0.55,0.53,0.49,1)
     btn.add_theme_stylebox_override("normal",normal)
     btn.add_theme_stylebox_override("hover",hover)
     btn.add_theme_stylebox_override("pressed",pressed)
@@ -1396,7 +1426,7 @@ func create_emerald_coin(resolution:int) -> Dictionary:
 
     var face_shader := ShaderMaterial.new()
     face_shader.shader = load("res://emerald_coin_face.gdshader")
-    face_shader.set_shader_parameter("face_texture",icons[0])
+    face_shader.set_shader_parameter("face_texture",load("res://assets/approved_emerald_juice.jpg"))
     for side in range(2):
         var face := MeshInstance3D.new()
         var quad := QuadMesh.new()
