@@ -74,6 +74,13 @@ jobs:
           print('Using user-supplied two-line logo:', im.size)
           PY
           test -s assets/launcher_192.png
+      - name: Prepare rounded Cyrillic menu font
+        run: |
+          mkdir -p assets
+          curl -fLsS --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/rubik/Rubik%5Bwght%5D.ttf' -o assets/menu_font.ttf || cp /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf assets/menu_font.ttf
+          test -s assets/menu_font.ttf
+          file assets/menu_font.ttf
+
       - name: Import assets and validate scripts
         run: |
           set -euo pipefail
