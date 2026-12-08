@@ -28,7 +28,8 @@ var touch_start := Vector2.ZERO
 func _ready() -> void:
     for path in ICON_PATHS:
         icons.append(load(path))
-    make_gold_icon()
+    # Use the imported texture directly; avoid GPU texture readback on Android.
+    icons.append(icons[0])
     build_ui()
     new_game()
 
@@ -307,6 +308,8 @@ func tile_rect(p:Vector2i) -> Rect2:
 func floating_icon(kind:int, at:Vector2, dimensions:Vector2) -> TextureRect:
     var sprite := TextureRect.new()
     sprite.texture = icons[kind]
+    if kind == GOLD:
+        sprite.modulate = Color("#ffdb3d")
     sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
     sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
     sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -749,7 +752,9 @@ func refresh() -> void:
         for x in range(N):
             var tile:Button = tiles[y][x]
             var kind:int = board[y][x]
-            (tile.get_node("Art") as TextureRect).texture = icons[kind]
+            var art:TextureRect = tile.get_node("Art")
+            art.texture = icons[kind]
+            art.modulate = Color("#ffdb3d") if kind == GOLD else Color.WHITE
             var style := StyleBoxFlat.new()
             style.bg_color = Color(0.0,0.0,0.0,0.0)
             style.set_border_width_all(0)
