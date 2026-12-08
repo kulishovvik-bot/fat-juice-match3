@@ -346,6 +346,48 @@ func effect_particle(at:Vector2, size:Vector2, tint:Color, rounded:bool = true) 
     animation_layer.add_child(particle)
     return particle
 
+# Beer-specific 5-match: pressurize bottle, throw real glass shards toward
+# the same 4x4 cells that blast_area() removes, and spray foamy bubbles.
+func beer_shard(origin:Vector2, target:Vector2, kind:int, delay:float) -> void:
+    var shard := Polygon2D.new()
+    var radius := randf_range(13.0,23.0)
+    shard.polygon = PackedVector2Array([
+        Vector2(-radius * 0.4,-radius * 0.95),
+        Vector2(radius * 0.8,-radius * 0.35),
+        Vector2(radius * 0.35,radius),
+        Vector2(-radius * 0.7,radius * 0.25)
+    ])
+    shard.color = Color("#58f68c") if kind == 1 else Color("#bc6b29")
+    shard.position = origin
+    shard.rotation = randf_range(-PI,PI)
+    shard.z_index = 25
+    animation_layer.add_child(shard)
+    var glint := Line2D.new()
+    glint.points = PackedVector2Array([Vector2(-radius * 0.35,-radius * 0.6),Vector2(radius * 0.25,radius * 0.4)])
+    glint.width = 2.5
+    glint.default_color = Color(0.95,1.0,0.87,0.9)
+    shard.add_child(glint)
+    var travel := create_tween().set_parallel(true)
+    travel.tween_property(shard,"position",target,BLAST_FLASH_TIME * 0.75).set_delay(delay).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+    travel.tween_property(shard,"rotation",shard.rotation + randf_range(3.0,7.0),BLAST_FLASH_TIME).set_delay(delay)
+    travel.tween_property(shard,"modulate:a",0.0,BLAST_FLASH_TIME * 0.35).set_delay(delay + BLAST_FLASH_TIME * 0.65)
+    travel.finished.connect(shard.queue_free)
+
+func beer_foam(origin:Vector2, cell_size:Vector2) -> void:
+    for j in range(46):
+        var angle := TAU * float(j) / 46.0 + randf_range(-0.2,0.2)
+        var direction := Vector2(cos(angle),sin(angle))
+        var distance := randf_range(cell_size.x * 0.65,cell_size.x * 3.2)
+        var diameter := randf_range(8.0,23.0)
+        var tint := Color("#fff9df") if j % 4 != 0 else Color("#e6bc62")
+        tint.a = randf_range(0.75,1.0)
+        var bubble := effect_particle(origin,Vector2(diameter,diameter),tint)
+        bubble.z_index = 23
+        var motion := create_tween().set_parallel(true)
+        motion.tween_property(bubble,"position",origin + direction * distance - Vector2.ONE * diameter * 0.5,BLAST_FLASH_TIME * randf_range(0.85,1.4)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+        motion.tween_property(bubble,"modulate:a",0.0,BLAST_FLASH_TIME * 0.8).set_delay(BLAST_FLASH_TIME * 0.35)
+        motion.finished.connect(bubble.queue_free)
+
 func play_five_explosions(centers:Array[Vector2i]) -> void:
     var charging: Array[TextureRect] = []
     var charge := create_tween().set_parallel(true)
@@ -357,24 +399,36 @@ func play_five_explosions(centers:Array[Vector2i]) -> void:
         sprite.z_index = 15
         set_art_visible(center,false)
         charging.append(sprite)
-        charge.tween_property(sprite,"scale",Vector2(1.65,1.65),BLAST_CHARGE_TIME)
-        if kind == 0:
-            charge.tween_property(sprite,"modulate",Color(1.0,0.17,0.14,1.0),BLAST_CHARGE_TIME)
+        if kind == 1 or kind == 2:
+            # Stretch horizontally to simulate a swelling, pressurized bottle.
+            charge.tween_property(sprite,"scale",Vector2(1.95,1.35),BLAST_CHARGE_TIME).set_trans(Tween.TRANS_BACK)
+            charge.tween_property(sprite,"rotation",0.09,BLAST_CHARGE_TIME)
+            for j in range(9):
+                var p := rect.position + rect.size * Vector2(randf_range(0.28,0.72),randf_range(0.3,0.8))
+                var fizz := effect_particle(p,Vector2(6,6),Color(1.0,0.94,0.65,0.9))
+                var rise := create_tween().set_parallel(true)
+                rise.tween_property(fizz,"position",p - Vector2(0,randf_range(15.0,45.0)),BLAST_CHARGE_TIME)
+                rise.tween_property(fizz,"modulate:a",0.0,BLAST_CHARGE_TIME)
+                rise.finished.connect(fizz.queue_free)
         else:
-            charge.tween_property(sprite,"rotation",0.12,BLAST_CHARGE_TIME)
-        # Juice: steam jets from both ears while cheeks inflate.
-        if kind == 0:
-            for side in [-1,1]:
-                for j in range(4):
-                    var start := rect.position + rect.size * Vector2(0.5 + float(side)*0.28,0.34)
-                    var puff := effect_particle(start,Vector2(8.0+j*2.0,8.0+j*2.0),Color(0.93,0.95,1.0,0.85))
-                    var drift := create_tween().set_parallel(true)
-                    drift.tween_property(puff,"position",start + Vector2(float(side)*(14+j*11),-18-j*15),BLAST_CHARGE_TIME)
-                    drift.tween_property(puff,"modulate:a",0.0,BLAST_CHARGE_TIME)
-                    drift.finished.connect(puff.queue_free)
+            charge.tween_property(sprite,"scale",Vector2(1.65,1.65),BLAST_CHARGE_TIME)
+            if kind == 0:
+                charge.tween_property(sprite,"modulate",Color(1.0,0.17,0.14,1.0),BLAST_CHARGE_TIME)
+            else:
+                charge.tween_property(sprite,"rotation",0.12,BLAST_CHARGE_TIME)
+            if kind == 0:
+                for side in [-1,1]:
+                    for j in range(4):
+                        var start := rect.position + rect.size * Vector2(0.5 + float(side)*0.28,0.34)
+                        var puff := effect_particle(start,Vector2(8.0+j*2.0,8.0+j*2.0),Color(0.93,0.95,1.0,0.85))
+                        var drift := create_tween().set_parallel(true)
+                        drift.tween_property(puff,"position",start + Vector2(float(side)*(14+j*11),-18-j*15),BLAST_CHARGE_TIME)
+                        drift.tween_property(puff,"modulate:a",0.0,BLAST_CHARGE_TIME)
+                        drift.finished.connect(puff.queue_free)
     await charge.finished
     var burst := create_tween().set_parallel(true)
     burst.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+    var affected := blast_area(centers)
     for i in range(centers.size()):
         var kind:int = board[centers[i].y][centers[i].x]
         var rect := tile_rect(centers[i])
@@ -387,36 +441,38 @@ func play_five_explosions(centers:Array[Vector2i]) -> void:
         burst.finished.connect(flash.queue_free)
         burst.tween_property(charging[i],"scale",Vector2(0.08,0.08),BLAST_FLASH_TIME * 0.65)
         burst.tween_property(charging[i],"modulate:a",0.0,BLAST_FLASH_TIME * 0.65)
-        # Bottles: glass shards; Corvus: white pouches; energy: bright splashes.
-        # Juice: red-orange sparks from the pressure explosion.
-        for j in range(28):
-            var angle := TAU * float(j) / 28.0 + randf_range(-0.15,0.15)
-            var distance := randf_range(rect.size.x * 0.85,rect.size.x * 2.5)
-            var direction := Vector2(cos(angle),sin(angle))
-            var particle_size := Vector2(8,12)
-            var tint := Color("#ff733a")
-            if kind == 1:
-                tint = Color("#76e5a0")
-                particle_size = Vector2(5,14)
-            elif kind == 2:
-                tint = Color("#d5a26b")
-                particle_size = Vector2(5,14)
-            elif kind == 3:
-                tint = Color("#f4eee0")
-                particle_size = Vector2(14,8)
-            elif kind == 4:
-                tint = Color("#f7d94c")
-                particle_size = Vector2(8,16)
-            var particle := effect_particle(origin,particle_size,tint)
-            particle.rotation = angle if kind != 3 else randf_range(-0.4,0.4)
-            var target := origin + direction * distance - particle_size * 0.5
-            burst.tween_property(particle,"position",target,BLAST_FLASH_TIME)
-            burst.tween_property(particle,"modulate:a",0.0,BLAST_FLASH_TIME)
-            if kind == 4:
-                burst.tween_property(particle,"scale",Vector2(2.4,0.6),BLAST_FLASH_TIME)
-            elif kind == 1 or kind == 2:
-                burst.tween_property(particle,"rotation",particle.rotation + 5.0,BLAST_FLASH_TIME)
-            burst.finished.connect(particle.queue_free)
+        if kind == 1 or kind == 2:
+            beer_foam(origin,rect.size)
+            # Every targeted cell gets a visible shard impact.
+            for cell in affected.keys():
+                var target_rect := tile_rect(cell)
+                var target := target_rect.position + target_rect.size * 0.5
+                beer_shard(origin,target,kind,randf_range(0.0,0.10))
+            for j in range(12):
+                var angle := TAU * float(j) / 12.0
+                var distance := randf_range(rect.size.x * 1.4,rect.size.x * 3.4)
+                beer_shard(origin,origin + Vector2(cos(angle),sin(angle)) * distance,kind,0.0)
+        else:
+            for j in range(28):
+                var angle := TAU * float(j) / 28.0 + randf_range(-0.15,0.15)
+                var distance := randf_range(rect.size.x * 0.85,rect.size.x * 2.5)
+                var direction := Vector2(cos(angle),sin(angle))
+                var particle_size := Vector2(8,12)
+                var tint := Color("#ff733a")
+                if kind == 3:
+                    tint = Color("#f4eee0")
+                    particle_size = Vector2(14,8)
+                elif kind == 4:
+                    tint = Color("#f7d94c")
+                    particle_size = Vector2(8,16)
+                var particle := effect_particle(origin,particle_size,tint)
+                particle.rotation = angle if kind != 3 else randf_range(-0.4,0.4)
+                var target := origin + direction * distance - particle_size * 0.5
+                burst.tween_property(particle,"position",target,BLAST_FLASH_TIME)
+                burst.tween_property(particle,"modulate:a",0.0,BLAST_FLASH_TIME)
+                if kind == 4:
+                    burst.tween_property(particle,"scale",Vector2(2.4,0.6),BLAST_FLASH_TIME)
+                burst.finished.connect(particle.queue_free)
     await burst.finished
     for sprite in charging:
         sprite.queue_free()
