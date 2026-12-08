@@ -44,7 +44,7 @@ func build_ui() -> void:
     panel.offset_bottom = -25
     add_child(panel)
     var title := Label.new()
-    title.text = "FAT JUICE MATCH 3"
+    title.text = "FAT JUICE"
     title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     title.add_theme_font_size_override("font_size",38)
     title.add_theme_color_override("font_color",Color("#ffd166"))
