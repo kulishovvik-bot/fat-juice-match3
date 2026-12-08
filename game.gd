@@ -174,10 +174,10 @@ func build_ui() -> void:
             var art := TextureRect.new()
             art.name = "Art"
             art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-            art.offset_left = -5
-            art.offset_top = -5
-            art.offset_right = 5
-            art.offset_bottom = 5
+            art.offset_left = 0
+            art.offset_top = 0
+            art.offset_right = 0
+            art.offset_bottom = 0
             art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
             art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
             art.mouse_filter = Control.MOUSE_FILTER_IGNORE
