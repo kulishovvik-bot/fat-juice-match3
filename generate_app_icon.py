@@ -48,28 +48,33 @@ for name in names:
     cleaned[name] = original if original.getextrema()[3][0] < 250 else clean_image(original)
     cleaned[name].save(src)
 
-head=cleaned["juice"]
-# Keep the full face visible and large; Android adaptive masks trim outer 18%.
+head=cleaned["juice"].copy()
+# Preserve the original silhouette and alpha, recolor the face to polished gold.
+p=head.load()
+for yy in range(head.height):
+    for xx in range(head.width):
+        r,g,b,a=p[xx,yy]
+        if a<5:
+            continue
+        lum=(.25*r+.62*g+.13*b)/255.0
+        wave=.12*math.sin(yy*.08)+.08*math.sin(xx*.07+yy*.045)
+        shine=max(0.0,1.0-abs((xx/head.width)*1.3+(yy/head.height)*.3-.72)*9.0)
+        light=max(0.0,min(1.0,lum*.7+.18+wave+shine*.45))
+        p[xx,yy]=(int(85+170*light),int(35+182*light),int(4+103*light),a)
+
 def launcher(size,adaptive=False):
+    # Completely transparent outside the golden head.
     im=Image.new("RGBA",(size,size),(0,0,0,0))
-    draw=ImageDraw.Draw(im)
-    pad=int(size*0.055)
-    draw.rounded_rectangle((pad,pad,size-pad,size-pad),radius=int(size*0.23),fill=(34,27,51,255))
-    # Strong warm halo and rim ensure the face remains legible at 48px.
-    halo=Image.new("RGBA",(size,size),(0,0,0,0))
-    hd=ImageDraw.Draw(halo)
-    hd.ellipse((size*.13,size*.10,size*.87,size*.88),fill=(255,120,31,185))
-    halo=halo.filter(ImageFilter.GaussianBlur(size*.09))
-    im=Image.alpha_composite(im,halo)
-    max_size=.70 if adaptive else .86
     art=head.copy()
-    art.thumbnail((round(size*max_size),round(size*max_size)),Image.Resampling.LANCZOS)
+    scale=.70 if adaptive else .90
+    art.thumbnail((round(size*scale),round(size*scale)),Image.Resampling.LANCZOS)
     im.alpha_composite(art,((size-art.width)//2,(size-art.height)//2))
     return im
+
 launcher(512).save(assets/"app_icon.png")
 launcher(192).save(assets/"launcher_192.png")
 launcher(432,True).save(assets/"adaptive_foreground.png")
-Image.new("RGBA",(432,432),(32,26,47,255)).save(assets/"adaptive_background.png")
+Image.new("RGBA",(432,432),(0,0,0,0)).save(assets/"adaptive_background.png")
 
 # Transparent, soft radial halo: no hard rectangular edges.
 glow=Image.new("RGBA",(128,128),(255,255,255,0))
