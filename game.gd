@@ -464,6 +464,7 @@ func build_levels_ui() -> void:
     levels_grid.add_theme_constant_override("v_separation",12)
     scroll.add_child(levels_grid)
     stack.add_child(make_menu_button("НАЗАД",show_menu))
+    call_deferred("ensure_level_buttons")
 
 func ensure_level_buttons() -> void:
     var required := maxi(max_level_buttons,highest_completed + 8)
