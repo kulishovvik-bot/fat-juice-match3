@@ -78,6 +78,14 @@ jobs:
           "$TOOLS/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out build/FAT_JUICE_MATCH3.apk build/FAT_JUICE_MATCH3_aligned.apk
           "$TOOLS/apksigner" verify --verbose --print-certs build/FAT_JUICE_MATCH3.apk
           "$TOOLS/zipalign" -c -p 4 build/FAT_JUICE_MATCH3.apk
+      - name: Enable KVM access for Android emulator
+        run: |
+          if [ -e /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm
+            ls -l /dev/kvm
+          else
+            echo "KVM device unavailable; emulator may be slow"
+          fi
       - name: Verify install and launch on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -85,7 +93,8 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          emulator-boot-timeout: 900
+          emulator-boot-timeout: 480
+          emulator-options: -no-window -gpu off -no-snapshot -noaudio -no-boot-anim -no-metrics
           disable-animations: true
           script: |
             set -euxo pipefail
