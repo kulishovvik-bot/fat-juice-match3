@@ -118,7 +118,7 @@ func build_juice_blink_frames() -> void:
         return
     juice_blink_frames.append(ImageTexture.create_from_image(source))
     for openness in [0.5, 0.0]:
-        var frame := source.duplicate()
+        var frame:Image = source.duplicate() as Image
         for center_x in [20.0, 37.0]:
             for py in range(23, 36):
                 for px in range(int(center_x) - 7, int(center_x) + 8):
