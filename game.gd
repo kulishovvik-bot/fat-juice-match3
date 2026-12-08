@@ -8,6 +8,7 @@ const GOLD = 5
 const COLORS = [Color("#e9b44c"),Color("#38a856"),Color("#a16d47"),Color("#d73547"),Color("#e6c14d"),Color("#ffd700")]
 var icons: Array[Texture2D] = []
 var golden_material: ShaderMaterial
+var blink_shader: Shader
 var game_panel: VBoxContainer
 var menu_layer: Control
 var rules_layer: Control
@@ -61,9 +62,13 @@ func play_idle(art:TextureRect, kind:int) -> void:
     var tw := create_tween()
     idle_tweens[key] = tw
     if kind == 0 or kind == GOLD:
-        # A quick blink gesture with a subtle squash and recovery.
-        tw.tween_property(art,"scale:y",0.88,0.085).set_trans(Tween.TRANS_SINE)
-        tw.tween_property(art,"scale:y",1.0,0.13).set_trans(Tween.TRANS_BACK)
+        # Only the eyes close: the texture rectangle never scales.
+        var eye_material:ShaderMaterial = art.material as ShaderMaterial
+        if eye_material == null:
+            return
+        tw.tween_method(func(value:float) -> void: eye_material.set_shader_parameter("blink",value),0.0,1.0,0.095)
+        tw.tween_interval(0.055)
+        tw.tween_method(func(value:float) -> void: eye_material.set_shader_parameter("blink",value),1.0,0.0,0.12)
     else:
         var tilt := deg_to_rad(idle_rng.randf_range(2.0,3.8))
         if idle_rng.randi_range(0,1) == 0:
@@ -76,6 +81,8 @@ func play_idle(art:TextureRect, kind:int) -> void:
         if is_instance_valid(art):
             art.scale = Vector2.ONE
             art.rotation = 0.0
+            if art.material is ShaderMaterial:
+                (art.material as ShaderMaterial).set_shader_parameter("blink",0.0)
         idle_tweens.erase(key)
     )
 
@@ -99,6 +106,7 @@ func _ready() -> void:
     icons.append(icons[0])
     golden_material = ShaderMaterial.new()
     golden_material.shader = load("res://gold_juice.gdshader")
+    blink_shader = load("res://juice_blink.gdshader")
     idle_rng.randomize()
     build_ui()
     reset_idle_clocks()
@@ -903,7 +911,15 @@ func refresh() -> void:
             var art:TextureRect = tile.get_node("Art")
             art.texture = icons[kind]
             art.modulate = Color.WHITE
-            art.material = golden_material if kind == GOLD else null
+            if kind == GOLD or kind == 0:
+                var wanted_shader:Shader = golden_material.shader if kind == GOLD else blink_shader
+                var existing:ShaderMaterial = art.material as ShaderMaterial
+                if existing == null or existing.shader != wanted_shader:
+                    existing = ShaderMaterial.new()
+                    existing.shader = wanted_shader
+                    art.material = existing
+            else:
+                art.material = null
             var style := StyleBoxFlat.new()
             style.bg_color = Color(0.0,0.0,0.0,0.0)
             style.set_border_width_all(0)
