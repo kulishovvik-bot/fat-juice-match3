@@ -100,7 +100,11 @@ func activate_gold(center:Vector2i) -> void:
 
 func build_ui() -> void:
     var bg := ColorRect.new()
-    bg.color = Color("#20252f")
+    bg.color = Color.WHITE
+    var aurora_material := ShaderMaterial.new()
+    aurora_material.shader = load("res://aurora_background.gdshader")
+    bg.material = aurora_material
+    bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
     bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     add_child(bg)
     var panel := VBoxContainer.new()
@@ -112,10 +116,18 @@ func build_ui() -> void:
     panel.offset_bottom = -25
     add_child(panel)
     var title := Label.new()
-    title.text = "FAT JUICE"
+    title.text = "GOLDEN JUICE"
     title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    title.add_theme_font_size_override("font_size",38)
-    title.add_theme_color_override("font_color",Color("#ffd166"))
+    title.add_theme_font_size_override("font_size",43)
+    title.add_theme_color_override("font_color",Color("#fff2b0"))
+    title.add_theme_color_override("font_shadow_color",Color("#4a1f00"))
+    title.add_theme_constant_override("shadow_offset_x",3)
+    title.add_theme_constant_override("shadow_offset_y",4)
+    title.add_theme_color_override("font_outline_color",Color("#5a3005"))
+    title.add_theme_constant_override("outline_size",5)
+    var title_material := ShaderMaterial.new()
+    title_material.shader = load("res://golden_title.gdshader")
+    title.material = title_material
     panel.add_child(title)
     var subtitle := Label.new()
     subtitle.text = "4 Джуса = Золотой Джус! 5 = взрыв!"
