@@ -33,20 +33,6 @@ func _ready() -> void:
     build_ui()
     new_game()
 
-func make_gold_icon() -> void:
-    # Preserve the original Juice facial features while tinting it gold.
-    var source: Image = icons[0].get_image()
-    var img := source.duplicate()
-    for y in range(img.get_height()):
-        for x in range(img.get_width()):
-            var c := img.get_pixel(x,y)
-            if c.a < 0.01:
-                continue
-            var l := c.r * 0.299 + c.g * 0.587 + c.b * 0.114
-            var gold := Color(0.65 + l * 0.35,0.34 + l * 0.55,0.02 + l * 0.24,c.a)
-            img.set_pixel(x,y,c.lerp(gold,0.62))
-    icons.append(ImageTexture.create_from_image(img))
-
 func four_juice_groups() -> Array:
     var groups: Array = []
     # Exactly four straight Juice tiles; longer lines keep their 5-match power.
