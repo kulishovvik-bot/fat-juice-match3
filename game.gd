@@ -1203,8 +1203,8 @@ func create_emerald_coin(resolution:int) -> Dictionary:
     camera.projection = Camera3D.PROJECTION_ORTHOGONAL
     camera.size = 2.55
     camera.position = Vector3(0,0,4)
-    camera.look_at(Vector3.ZERO,Vector3.UP)
     viewport.add_child(camera)
+    camera.look_at(Vector3.ZERO,Vector3.UP)
     camera.current = true
     var key_light := DirectionalLight3D.new()
     key_light.rotation_degrees = Vector3(-35,-35,0)
