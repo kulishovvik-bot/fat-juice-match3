@@ -3,7 +3,8 @@ extends Control
 const N = 7
 const ICON_PATHS = ["res://assets/juice.png", "res://assets/zhigulevskoe.png", "res://assets/ohota.png", "res://assets/corvus.png", "res://assets/energy.png"]
 const KINDS = 5
-const COLORS = [Color("#e9b44c"),Color("#38a856"),Color("#a16d47"),Color("#d73547"),Color("#e6c14d")]
+const GOLD = 5
+const COLORS = [Color("#e9b44c"),Color("#38a856"),Color("#a16d47"),Color("#d73547"),Color("#e6c14d"),Color("#ffd700")]
 var icons: Array[Texture2D] = []
 var board: Array = []
 var tiles: Array = []
@@ -27,8 +28,85 @@ var touch_start := Vector2.ZERO
 func _ready() -> void:
     for path in ICON_PATHS:
         icons.append(load(path))
+    make_gold_icon()
     build_ui()
     new_game()
+
+func make_gold_icon() -> void:
+    # Preserve the original Juice facial features while tinting it gold.
+    var source: Image = icons[0].get_image()
+    var img := source.duplicate()
+    for y in range(img.get_height()):
+        for x in range(img.get_width()):
+            var c := img.get_pixel(x,y)
+            if c.a < 0.01:
+                continue
+            var l := c.r * 0.299 + c.g * 0.587 + c.b * 0.114
+            var gold := Color(0.65 + l * 0.35,0.34 + l * 0.55,0.02 + l * 0.24,c.a)
+            img.set_pixel(x,y,c.lerp(gold,0.62))
+    icons.append(ImageTexture.create_from_image(img))
+
+func four_juice_groups() -> Array:
+    var groups: Array = []
+    # Exactly four straight Juice tiles; longer lines keep their 5-match power.
+    for y in range(N):
+        for x in range(N-3):
+            if x > 0 and board[y][x-1] == 0:
+                continue
+            if x+4 < N and board[y][x+4] == 0:
+                continue
+            var valid := true
+            for k in range(4):
+                if board[y][x+k] != 0:
+                    valid = false
+                    break
+            if valid:
+                groups.append([Vector2i(x,y),Vector2i(x+1,y),Vector2i(x+2,y),Vector2i(x+3,y)])
+    for x in range(N):
+        for y in range(N-3):
+            if y > 0 and board[y-1][x] == 0:
+                continue
+            if y+4 < N and board[y+4][x] == 0:
+                continue
+            var valid := true
+            for k in range(4):
+                if board[y+k][x] != 0:
+                    valid = false
+                    break
+            if valid:
+                groups.append([Vector2i(x,y),Vector2i(x,y+1),Vector2i(x,y+2),Vector2i(x,y+3)])
+    return groups
+
+func gold_area(center:Vector2i) -> Dictionary:
+    var area := {}
+    for dy in range(-1,2):
+        for dx in range(-1,2):
+            var p := center + Vector2i(dx,dy)
+            if p.x >= 0 and p.x < N and p.y >= 0 and p.y < N:
+                area[p] = true
+    return area
+
+func activate_gold(center:Vector2i) -> void:
+    var rect := tile_rect(center)
+    var origin := rect.position + rect.size * 0.5
+    var sprite := floating_icon(GOLD,rect.position,rect.size)
+    sprite.z_index = 28
+    set_art_visible(center,false)
+    var swell := create_tween().set_parallel(true)
+    swell.tween_property(sprite,"scale",Vector2(1.7,1.7),0.28).set_trans(Tween.TRANS_BACK)
+    swell.tween_property(sprite,"rotation",0.17,0.28)
+    await swell.finished
+    var boom := create_tween().set_parallel(true)
+    boom.tween_property(sprite,"scale",Vector2(0.05,0.05),0.26)
+    boom.tween_property(sprite,"modulate:a",0.0,0.26)
+    for p in gold_area(center).keys():
+        var target := tile_rect(p).position + tile_rect(p).size * 0.5
+        var flash := effect_particle(origin,Vector2(18,18),Color("#ffe45c"))
+        boom.tween_property(flash,"position",target,0.26)
+        boom.tween_property(flash,"modulate:a",0.0,0.26)
+        boom.finished.connect(flash.queue_free)
+    await boom.finished
+    sprite.queue_free()
 
 func build_ui() -> void:
     var bg := ColorRect.new()
@@ -50,7 +128,7 @@ func build_ui() -> void:
     title.add_theme_color_override("font_color",Color("#ffd166"))
     panel.add_child(title)
     var subtitle := Label.new()
-    subtitle.text = "Собери 5 в линию, Г или Т для взрыва!"
+    subtitle.text = "4 Джуса = Золотой Джус! 5 = взрыв!"
     subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     subtitle.add_theme_font_size_override("font_size",20)
     panel.add_child(subtitle)
@@ -201,7 +279,16 @@ func attempt_swap(a:Vector2i,b:Vector2i) -> void:
     await play_swap(a,b)
     swap(a,b)
     refresh()
-    if find_matches().is_empty() and special_groups().is_empty():
+    if board[b.y][b.x] == GOLD or board[a.y][a.x] == GOLD:
+        moves -= 1
+        var gold_center := b if board[b.y][b.x] == GOLD else a
+        await activate_gold(gold_center)
+        var gold_hits := gold_area(gold_center)
+        await clear_hits_animated(gold_hits)
+        await resolve_animated()
+        if moves <= 0:
+            message_label.text = "Игра окончена! Счёт: %d" % score
+    elif find_matches().is_empty() and special_groups().is_empty() and four_juice_groups().is_empty():
         message_label.text = "Нужна комбинация из трёх!"
         await play_swap(a,b)
         swap(a,b)
@@ -289,7 +376,7 @@ func special_groups() -> Array:
                                 break
                             if kind == -1:
                                 kind = board[q.y][q.x]
-                            if kind < 0 or board[q.y][q.x] != kind:
+                            if kind < 0 or kind == GOLD or board[q.y][q.x] != kind:
                                 valid = false
                                 break
                             cells.append(q)
@@ -477,13 +564,33 @@ func play_five_explosions(centers:Array[Vector2i]) -> void:
     for sprite in charging:
         sprite.queue_free()
 
+func clear_hits_animated(hits:Dictionary) -> void:
+    score += hits.size() * 10
+    score_label.text = "Очки: %d" % score
+    var fade := create_tween().set_parallel(true)
+    var sprites: Array[TextureRect] = []
+    for p in hits.keys():
+        var rect := tile_rect(p)
+        var sprite := floating_icon(board[p.y][p.x],rect.position,rect.size)
+        sprites.append(sprite)
+        set_art_visible(p,false)
+        fade.tween_property(sprite,"scale",Vector2(0.05,0.05),CLEAR_TIME)
+        fade.tween_property(sprite,"modulate:a",0.0,CLEAR_TIME)
+    await fade.finished
+    for sprite in sprites:
+        sprite.queue_free()
+    for p in hits.keys():
+        board[p.y][p.x] = -1
+    await fall_animated()
+
 func resolve_animated() -> void:
     var combo := 0
     var explosions := 0
     while true:
         var hits := find_matches()
         var groups := special_groups()
-        if hits.is_empty() and groups.is_empty():
+        var fours := four_juice_groups()
+        if hits.is_empty() and groups.is_empty() and fours.is_empty():
             break
         combo += 1
         var centers: Array[Vector2i] = []
@@ -493,12 +600,30 @@ func resolve_animated() -> void:
                 centers.append(center)
             for p in group["cells"]:
                 hits[p] = true
+        var gold_spawns := {}
+        for four in fours:
+            var spawn:Vector2i = four[1]
+            var blocked := false
+            for p in four:
+                if centers.has(p):
+                    blocked = true
+            if blocked:
+                continue
+            # Keep one of the four tiles and turn it gold after clearing.
+            gold_spawns[spawn] = true
+            for p in four:
+                if p != spawn:
+                    hits[p] = true
+            hits.erase(spawn)
         if not centers.is_empty():
             explosions += centers.size()
             await play_five_explosions(centers)
             var area := blast_area(centers)
             for p in area.keys():
                 hits[p] = true
+                gold_spawns.erase(p)
+        for spawn in gold_spawns.keys():
+            hits.erase(spawn)
         score += hits.size() * 10 * combo
         score_label.text = "Очки: %d" % score
         moves_label.text = "Ходы: %d" % moves
@@ -528,6 +653,8 @@ func resolve_animated() -> void:
             sprite.queue_free()
         for p in hits.keys():
             board[p.y][p.x] = -1
+        for spawn in gold_spawns.keys():
+            board[spawn.y][spawn.x] = GOLD
         await fall_animated()
     if explosions > 0:
         message_label.text = "ВЗРЫВ x%d! Комбо x%d!" % [explosions,combo]
@@ -599,7 +726,7 @@ func find_matches() -> Dictionary:
             var e := x+1
             while e < N and board[y][e] == board[y][x]:
                 e += 1
-            if board[y][x] >= 0 and e-x >= 3:
+            if board[y][x] >= 0 and board[y][x] != GOLD and e-x >= 3:
                 for i in range(x,e):
                     hits[Vector2i(i,y)] = true
             x = e
@@ -609,7 +736,7 @@ func find_matches() -> Dictionary:
             var e := y+1
             while e < N and board[e][x] == board[y][x]:
                 e += 1
-            if board[y][x] >= 0 and e-y >= 3:
+            if board[y][x] >= 0 and board[y][x] != GOLD and e-y >= 3:
                 for i in range(y,e):
                     hits[Vector2i(x,i)] = true
             y = e
