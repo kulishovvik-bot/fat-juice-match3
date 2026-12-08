@@ -183,7 +183,7 @@ func build_ui() -> void:
     panel.offset_bottom = -25
     add_child(panel)
     var logo_top := make_logo()
-    logo_top.custom_minimum_size = Vector2(640, 96)
+    logo_top.custom_minimum_size = Vector2(640, 160)
     panel.add_child(logo_top)
     var stats := HBoxContainer.new()
     stats.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -260,7 +260,7 @@ func build_ui() -> void:
 
 func make_logo() -> Control:
     var holder := Control.new()
-    holder.custom_minimum_size = Vector2(640, 150)
+    holder.custom_minimum_size = Vector2(640, 205)
     holder.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
     var image := TextureRect.new()
     image.texture = load("res://assets/golden_logo.png")
