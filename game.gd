@@ -48,6 +48,7 @@ const BLAST_FLASH_TIME := 0.55
 const SWIPE_THRESHOLD := 24.0
 var touch_origin := Vector2i(-1,-1)
 var touch_start := Vector2.ZERO
+var last_player_destination := Vector2i(-1,-1)
 
 var idle_clocks: Array = []
 var idle_next: Array = []
@@ -202,7 +203,14 @@ func build_ui() -> void:
     top_info.alignment = BoxContainer.ALIGNMENT_CENTER
     panel.add_child(top_info)
     level_label = Label.new()
-    level_label.add_theme_font_size_override("font_size",25)
+    level_label.add_theme_font_size_override("font_size",32)
+    level_label.add_theme_font_override("font",load("res://assets/menu_font.ttf"))
+    level_label.add_theme_color_override("font_color",Color("#ffdd6c"))
+    level_label.add_theme_color_override("font_shadow_color",Color("#623208"))
+    level_label.add_theme_constant_override("shadow_offset_x",3)
+    level_label.add_theme_constant_override("shadow_offset_y",4)
+    level_label.add_theme_color_override("font_outline_color",Color("#a05d0c"))
+    level_label.add_theme_constant_override("outline_size",3)
     level_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     top_info.add_child(level_label)
     var emerald_box := HBoxContainer.new()
@@ -319,30 +327,27 @@ func make_menu_button(text_value:String, callback:Callable) -> Button:
     btn.add_theme_color_override("font_shadow_color",Color(1.0,0.88,0.50,0.95))
     btn.add_theme_constant_override("shadow_offset_x",1)
     btn.add_theme_constant_override("shadow_offset_y",2)
-    var normal := StyleBoxFlat.new()
-    normal.bg_color = Color("#dba83d")
-    normal.set_corner_radius_all(26)
-    normal.set_border_width_all(4)
-    normal.border_color = Color("#ffe69a")
-    normal.shadow_color = Color(0.25,0.10,0.01,0.75)
-    normal.shadow_size = 12
-    normal.shadow_offset = Vector2(0,7)
-    normal.content_margin_left = 22
-    normal.content_margin_right = 22
-    normal.content_margin_top = 12
-    normal.content_margin_bottom = 12
-    var hover:StyleBoxFlat = normal.duplicate() as StyleBoxFlat
-    hover.bg_color = Color("#f1c75e")
-    var pressed:StyleBoxFlat = normal.duplicate() as StyleBoxFlat
-    pressed.bg_color = Color("#ad741c")
-    pressed.shadow_size = 3
-    pressed.shadow_offset = Vector2(0,2)
-    pressed.border_color = Color("#8d520c")
+    var normal := StyleBoxTexture.new()
+    normal.texture = load("res://assets/gold_ingot_button.svg")
+    normal.texture_margin_left = 48
+    normal.texture_margin_right = 48
+    normal.texture_margin_top = 34
+    normal.texture_margin_bottom = 34
+    normal.content_margin_left = 25
+    normal.content_margin_right = 25
+    normal.content_margin_top = 15
+    normal.content_margin_bottom = 15
+    var hover := normal.duplicate() as StyleBoxTexture
+    hover.modulate_color = Color(1.13,1.10,1.04,1.0)
+    var pressed := normal.duplicate() as StyleBoxTexture
+    pressed.modulate_color = Color(0.75,0.70,0.60,1.0)
+    var disabled := normal.duplicate() as StyleBoxTexture
+    disabled.modulate_color = Color(0.58,0.54,0.47,1.0)
     btn.add_theme_stylebox_override("normal",normal)
     btn.add_theme_stylebox_override("hover",hover)
     btn.add_theme_stylebox_override("pressed",pressed)
     btn.add_theme_stylebox_override("focus",normal)
-    btn.add_theme_stylebox_override("disabled",normal)
+    btn.add_theme_stylebox_override("disabled",disabled)
     btn.focus_mode = Control.FOCUS_NONE
     btn.pressed.connect(callback)
     return btn
@@ -490,11 +495,10 @@ func update_level_buttons() -> void:
         btn.add_theme_color_override("font_color",Color("#663405") if unlocked else Color("#876f4c"))
         btn.add_theme_color_override("font_disabled_color",Color("#79674b"))
         btn.add_theme_color_override("font_shadow_color",Color("#ffdf88") if unlocked else Color("#a88c5d"))
-        var normal := btn.get_theme_stylebox("normal") as StyleBoxFlat
-        if normal != null:
-            var gold := normal.duplicate() as StyleBoxFlat
-            gold.bg_color = Color("#d9a83b") if unlocked else Color("#8d7346")
-            gold.border_color = Color("#ffed9f") if unlocked else Color("#aa8c5c")
+        var style := btn.get_theme_stylebox("normal") as StyleBoxTexture
+        if style != null:
+            var gold := style.duplicate() as StyleBoxTexture
+            gold.modulate_color = Color.WHITE if unlocked else Color(0.58,0.54,0.47)
             btn.add_theme_stylebox_override("normal",gold)
             btn.add_theme_stylebox_override("disabled",gold)
 
@@ -591,6 +595,7 @@ func attempt_swap(a:Vector2i,b:Vector2i) -> void:
     refresh()
     await play_swap(a,b)
     swap(a,b)
+    last_player_destination = b
     refresh()
     if board[b.y][b.x] >= GOLD or board[a.y][a.x] >= GOLD:
         moves -= 1
@@ -608,6 +613,7 @@ func attempt_swap(a:Vector2i,b:Vector2i) -> void:
         moves -= 1
         await resolve_animated()
         await check_level_end()
+    last_player_destination = Vector2i(-1,-1)
     animating = false
     refresh()
 
@@ -896,6 +902,17 @@ func clear_hits_animated(hits:Dictionary) -> void:
         board[p.y][p.x] = -1
     await fall_animated()
 
+func animate_gold_transformation(cell:Vector2i) -> void:
+    var rect := tile_rect(cell)
+    var center := rect.position + rect.size * 0.5
+    var glow := effect_particle(center,rect.size * 1.15,Color("#ffe681"))
+    glow.z_index = 24
+    var flash := create_tween().set_parallel(true)
+    flash.tween_property(glow,"scale",Vector2(2.2,2.2),0.34).set_trans(Tween.TRANS_BACK)
+    flash.tween_property(glow,"modulate:a",0.0,0.34)
+    await flash.finished
+    glow.queue_free()
+
 func resolve_animated() -> void:
     var combo := 0
     var explosions := 0
@@ -917,6 +934,8 @@ func resolve_animated() -> void:
         for four in fours:
             var cells:Array = four["cells"]
             var spawn:Vector2i = cells[1]
+            if combo == 1 and cells.has(last_player_destination):
+                spawn = last_player_destination
             var blocked := false
             for p in cells:
                 if centers.has(p):
@@ -973,6 +992,9 @@ func resolve_animated() -> void:
             board[p.y][p.x] = -1
         for spawn in gold_spawns.keys():
             board[spawn.y][spawn.x] = int(gold_spawns[spawn])
+        refresh()
+        for spawn in gold_spawns.keys():
+            await animate_gold_transformation(spawn)
         await fall_animated()
     if explosions > 0:
         message_label.text = "ВЗРЫВ x%d! Комбо x%d!" % [explosions,combo]
@@ -1212,20 +1234,48 @@ func create_emerald_coin(resolution:int) -> Dictionary:
     cylinder.top_radius = 0.94
     cylinder.bottom_radius = 0.94
     cylinder.height = 0.43
-    cylinder.radial_segments = 32
-    cylinder.rings = 3
+    cylinder.radial_segments = 24
+    cylinder.rings = 2
     var edge := MeshInstance3D.new()
     edge.mesh = cylinder
     edge.rotation.x = PI * 0.5
     var edge_material := StandardMaterial3D.new()
-    edge_material.albedo_color = Color("#069b55")
+    edge_material.albedo_color = Color("#078b4c")
     edge_material.metallic = 0.53
-    edge_material.roughness = 0.12
+    edge_material.roughness = 0.18
     edge_material.emission_enabled = true
     edge_material.emission = Color("#005e36")
     edge_material.emission_energy_multiplier = 0.35
     edge.material_override = edge_material
     spinner.add_child(edge)
+    # Triangulated gemstone facets around the rim, not just a smooth cylinder.
+    var facet_mesh := SurfaceTool.new()
+    facet_mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var facets := 24
+    for i in range(facets):
+        var a0 := TAU * float(i) / float(facets)
+        var a1 := TAU * float(i+1) / float(facets)
+        var midpoint := (a0+a1)*0.5
+        var shade := 0.62 + 0.36 * absf(sin(float(i)*2.71))
+        var facet_color := Color(0.015*shade,0.72*shade,0.30*shade,1.0)
+        var p0 := Vector3(cos(a0)*0.945,sin(a0)*0.945,-0.215)
+        var p1 := Vector3(cos(a1)*0.945,sin(a1)*0.945,-0.215)
+        var p2 := Vector3(cos(midpoint)*0.985,sin(midpoint)*0.985,0.0)
+        var p3 := Vector3(cos(a0)*0.945,sin(a0)*0.945,0.215)
+        var p4 := Vector3(cos(a1)*0.945,sin(a1)*0.945,0.215)
+        for vertex in [p0,p1,p2,p3,p2,p1,p2,p3,p4]:
+            facet_mesh.set_color(facet_color)
+            facet_mesh.add_vertex(vertex)
+    facet_mesh.generate_normals()
+    var facet_instance := MeshInstance3D.new()
+    facet_instance.mesh = facet_mesh.commit()
+    var facet_material := StandardMaterial3D.new()
+    facet_material.vertex_color_use_as_albedo = true
+    facet_material.metallic = 0.38
+    facet_material.roughness = 0.11
+    facet_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+    facet_instance.material_override = facet_material
+    spinner.add_child(facet_instance)
 
     var face_shader := ShaderMaterial.new()
     face_shader.shader = load("res://emerald_coin_face.gdshader")
