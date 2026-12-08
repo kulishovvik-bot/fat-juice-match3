@@ -43,7 +43,9 @@ def clean_image(source):
 cleaned={}
 for name in names:
     src=assets/(name+".png")
-    cleaned[name]=clean_image(Image.open(src))
+    original = Image.open(src).convert("RGBA")
+    # New supplied PNG icons already have transparent backgrounds; preserve their pixels.
+    cleaned[name] = original if original.getextrema()[3][0] < 250 else clean_image(original)
     cleaned[name].save(src)
 
 head=cleaned["juice"]
