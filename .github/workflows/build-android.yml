@@ -96,28 +96,7 @@ jobs:
           emulator-boot-timeout: 480
           emulator-options: -no-window -gpu off -no-snapshot -noaudio -no-boot-anim -no-metrics
           disable-animations: true
-          script: |
-            set -euxo pipefail
-            adb wait-for-device
-            adb shell getprop sys.boot_completed
-            adb install -r build/FAT_JUICE_MATCH3.apk
-            PKG=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging build/FAT_JUICE_MATCH3.apk | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -1)
-            test -n "$PKG"
-            adb shell pm path "$PKG"
-            adb logcat -c
-            adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
-            sleep 12
-            adb shell pidof "$PKG"
-            adb logcat -d -v brief > build/emulator-logcat.txt
-            if grep -E "FATAL EXCEPTION|Process: $PKG|Fatal signal" build/emulator-logcat.txt | grep -qE "FATAL EXCEPTION|Fatal signal"; then
-              echo "Android launch crash detected"
-              exit 1
-            fi
-            adb shell input swipe 380 520 520 520 280
-            sleep 3
-            adb shell pidof "$PKG"
-            adb shell screencap -p /sdcard/game-screen.png
-            adb pull /sdcard/game-screen.png build/game-screen.png
+          script: bash .github/scripts/smoke-test.sh
       - name: Upload emulator diagnostics on failure
         if: failure()
         uses: actions/upload-artifact@v4
