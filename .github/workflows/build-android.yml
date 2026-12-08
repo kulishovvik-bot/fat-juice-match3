@@ -67,14 +67,25 @@ jobs:
           python3 -m pip install --user Pillow
           python3 generate_app_icon.py
           test -s assets/launcher_192.png
-      - name: Import assets
-        run: timeout 120s godot --headless --path . --editor --quit
+      - name: Import assets and validate scripts
+        run: |
+          set -euo pipefail
+          timeout 120s godot --headless --path . --editor --quit 2>&1 | tee build-import.log
+          if grep -Ei 'SCRIPT ERROR|Parse Error|Failed to load script|ERROR: Failed to load' build-import.log; then
+            echo 'GDScript compilation failed; refusing to publish APK'
+            exit 1
+          fi
       - name: Export Android APK
         run: |
           mkdir -p build
           echo "Configured Godot settings:"
           grep -E "export/android/" "$HOME/.config/godot/editor_settings-4.4.tres" || true
-          timeout 240s godot --headless --verbose --path . --export-debug Android build/FAT_JUICE_MATCH3.apk
+          set -o pipefail
+          timeout 240s godot --headless --verbose --path . --export-debug Android build/FAT_JUICE_MATCH3.apk 2>&1 | tee build-export.log
+          if grep -Ei 'SCRIPT ERROR|Parse Error|Failed to load script|ERROR: Failed to load' build-export.log; then
+            echo 'GDScript compilation failed during export'
+            exit 1
+          fi
       - name: Align and sign APK with Android APK Signature Scheme v2/v3
         run: |
           set -euxo pipefail
