@@ -1,7 +1,7 @@
 extends Control
 
 const W = 6
-const H = 7
+const H = 6
 const ICON_PATHS = ["res://assets/juice.png", "res://assets/zhigulevskoe.png", "res://assets/ohota.png", "res://assets/corvus.png", "res://assets/energy.png"]
 const KINDS = 5
 const GOLD = 5
@@ -152,14 +152,14 @@ func build_ui() -> void:
     var grid := GridContainer.new()
     grid.columns = W
     grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    grid.add_theme_constant_override("h_separation",3)
-    grid.add_theme_constant_override("v_separation",3)
+    grid.add_theme_constant_override("h_separation",1)
+    grid.add_theme_constant_override("v_separation",1)
     panel.add_child(grid)
     for y in range(H):
         var row := []
         for x in range(W):
             var tile := Button.new()
-            tile.custom_minimum_size = Vector2(78,78)
+            tile.custom_minimum_size = Vector2(82,82)
             tile.focus_mode = Control.FOCUS_NONE
             tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
             tile.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -174,10 +174,10 @@ func build_ui() -> void:
             var art := TextureRect.new()
             art.name = "Art"
             art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-            art.offset_left = 1
-            art.offset_top = 1
-            art.offset_right = -1
-            art.offset_bottom = -1
+            art.offset_left = -5
+            art.offset_top = -5
+            art.offset_right = 5
+            art.offset_bottom = 5
             art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
             art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
             art.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -215,12 +215,12 @@ func make_logo() -> Control:
     var back := Label.new()
     back.text = "GOLDEN JUICE"
     back.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    back.position = Vector2(5, 28)
+    back.position = Vector2(9, 36)
     back.size = Vector2(640, 110)
     back.add_theme_font_size_override("font_size", 62)
-    back.add_theme_color_override("font_color", Color("#7d3e09"))
+    back.add_theme_color_override("font_color", Color("#6b2b05"))
     back.add_theme_color_override("font_outline_color", Color("#341407"))
-    back.add_theme_constant_override("outline_size", 12)
+    back.add_theme_constant_override("outline_size", 18)
     holder.add_child(back)
     var front := Label.new()
     front.text = "GOLDEN JUICE"
@@ -230,23 +230,36 @@ func make_logo() -> Control:
     front.add_theme_font_size_override("font_size", 62)
     front.add_theme_color_override("font_color", Color("#ffe28b"))
     front.add_theme_color_override("font_outline_color", Color("#9b570f"))
-    front.add_theme_constant_override("outline_size", 6)
+    front.add_theme_constant_override("outline_size", 9)
     var gold_mat := ShaderMaterial.new()
     gold_mat.shader = load("res://golden_title.gdshader")
     front.material = gold_mat
     holder.add_child(front)
-    var stones := ["💎", "💚", "💎", "❤️", "💠", "💎", "💚"]
-    var spots := [Vector2(70, 43), Vector2(150, 88), Vector2(242, 38), Vector2(325, 94), Vector2(411, 44), Vector2(510, 93), Vector2(570, 43)]
-    for i in range(stones.size()):
-        var gem := Label.new()
-        gem.text = stones[i]
+    # Real vector-faceted jewels sit directly on top of the gold letter strokes.
+    var gem_colors := [
+        Color("#f0164d"), Color("#15e8e1"), Color("#3076ff"),
+        Color("#21d46b"), Color("#ed3bb7"), Color("#61efff"),
+        Color("#ef2347"), Color("#6a5cff"), Color("#11e5a1")
+    ]
+    var spots := [
+        Vector2(62, 53), Vector2(133, 87), Vector2(198, 45),
+        Vector2(258, 88), Vector2(319, 53), Vector2(388, 92),
+        Vector2(454, 48), Vector2(518, 90), Vector2(580, 53)
+    ]
+    for i in range(spots.size()):
+        var gem := Control.new()
+        gem.set_script(load("res://gemstone.gd"))
+        gem.size = Vector2(27 + (i % 3) * 7, 27 + (i % 3) * 7)
         gem.position = spots[i]
-        gem.add_theme_font_size_override("font_size", 21 + (i % 3) * 3)
+        gem.set("jewel_color", gem_colors[i])
         gem.mouse_filter = Control.MOUSE_FILTER_IGNORE
         holder.add_child(gem)
         var tw := create_tween().set_loops()
-        tw.tween_property(gem, "modulate:a", 0.42, 0.65 + float(i) * 0.13)
-        tw.tween_property(gem, "modulate:a", 1.0, 0.65 + float(i) * 0.13)
+        tw.tween_property(gem, "modulate", Color(1.0,1.0,1.0,0.65), 0.6 + float(i) * 0.09)
+        tw.tween_property(gem, "modulate", Color(1.0,1.0,1.0,1.0), 0.6 + float(i) * 0.09)
+        var tw_scale := create_tween().set_loops()
+        tw_scale.tween_property(gem, "scale", Vector2(1.18,1.18), 1.0 + float(i) * 0.11).set_trans(Tween.TRANS_SINE)
+        tw_scale.tween_property(gem, "scale", Vector2.ONE, 1.0 + float(i) * 0.11).set_trans(Tween.TRANS_SINE)
     return holder
 
 func make_menu_button(text_value:String, callback:Callable) -> Button:
