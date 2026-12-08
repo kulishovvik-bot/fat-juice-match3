@@ -2,6 +2,8 @@ shader_type canvas_item;
 render_mode unshaded;
 
 // Rich metallic gold preserving the original face's dark features and contours.
+uniform float blink = 0.0;
+
 void fragment() {
     vec4 tex = texture(TEXTURE, UV);
     float lightness = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
@@ -16,5 +18,15 @@ void fragment() {
     gold += vec3(1.0, 0.94, 0.68) * specular;
     float rim = pow(1.0 - abs(UV.x - 0.5) * 2.0, 5.0) * 0.10;
     gold += vec3(0.9, 0.7, 0.1) * rim;
+    // Animate only the two eye regions; leave the head, mouth and silhouette unchanged.
+    vec2 centers[2] = vec2[2](vec2(0.365, 0.345), vec2(0.635, 0.345));
+    for (int i = 0; i < 2; i++) {
+        vec2 d = (UV - centers[i]) / vec2(0.105, 0.052);
+        float mask = 1.0 - smoothstep(0.73, 1.0, length(d));
+        float lid = smoothstep(0.12, 0.90, blink);
+        float crease = 1.0 - smoothstep(0.12, 0.28, abs(d.y));
+        vec3 lid_color = mix(gold * 0.77, vec3(0.28, 0.12, 0.01), crease * 0.75);
+        gold = mix(gold, lid_color, mask * lid);
+    }
     COLOR = vec4(clamp(gold, 0.0, 1.0), tex.a);
 }
