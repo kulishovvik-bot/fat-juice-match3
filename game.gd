@@ -8,6 +8,19 @@ const GOLD = 5 # Gold variants occupy 5..9, matching the five base kinds
 const COLORS = [Color("#e9b44c"),Color("#38a856"),Color("#a16d47"),Color("#d73547"),Color("#e6c14d"),Color("#ffd700"),Color("#ffd700"),Color("#ffd700"),Color("#ffd700"),Color("#ffd700")]
 var icons: Array[Texture2D] = []
 var golden_material: ShaderMaterial
+var emerald_material: ShaderMaterial
+var level := 1
+var highest_completed := 0
+var emerald_count := 0
+var level_target := 1000
+var level_label: Label
+var target_label: Label
+var emerald_label: Label
+var emerald_icon: TextureRect
+var victory_layer: Control
+var game_finished := false
+var successful_moves := 0
+const SAVE_PATH = "user://golden_juice_progress.cfg"
 var game_panel: VBoxContainer
 var menu_layer: Control
 var rules_layer: Control
@@ -96,6 +109,9 @@ func _ready() -> void:
         icons.append(icons[kind])
     golden_material = ShaderMaterial.new()
     golden_material.shader = load("res://gold_juice.gdshader")
+    emerald_material = ShaderMaterial.new()
+    emerald_material.shader = load("res://emerald_juice.gdshader")
+    load_progress()
     idle_rng.randomize()
     build_ui()
     reset_idle_clocks()
@@ -176,6 +192,26 @@ func build_ui() -> void:
     var logo_top := make_logo()
     logo_top.custom_minimum_size = Vector2(640, 160)
     panel.add_child(logo_top)
+    var top_info := HBoxContainer.new()
+    top_info.alignment = BoxContainer.ALIGNMENT_CENTER
+    panel.add_child(top_info)
+    level_label = Label.new()
+    level_label.add_theme_font_size_override("font_size",25)
+    level_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    top_info.add_child(level_label)
+    var emerald_box := HBoxContainer.new()
+    emerald_box.add_theme_constant_override("separation",5)
+    top_info.add_child(emerald_box)
+    emerald_icon = TextureRect.new()
+    emerald_icon.texture = icons[0]
+    emerald_icon.material = emerald_material
+    emerald_icon.custom_minimum_size = Vector2(48,48)
+    emerald_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    emerald_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+    emerald_box.add_child(emerald_icon)
+    emerald_label = Label.new()
+    emerald_label.add_theme_font_size_override("font_size",28)
+    emerald_box.add_child(emerald_label)
     var stats := HBoxContainer.new()
     stats.alignment = BoxContainer.ALIGNMENT_CENTER
     stats.add_theme_constant_override("separation",45)
@@ -186,6 +222,10 @@ func build_ui() -> void:
     moves_label = Label.new()
     moves_label.add_theme_font_size_override("font_size",26)
     stats.add_child(moves_label)
+    target_label = Label.new()
+    target_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    target_label.add_theme_font_size_override("font_size",23)
+    panel.add_child(target_label)
     var spacer := Control.new()
     spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
     panel.add_child(spacer)
@@ -248,6 +288,7 @@ func build_ui() -> void:
     menu_button.custom_minimum_size.y = 58
     menu_button.pressed.connect(show_menu)
     panel.add_child(menu_button)
+    build_victory_ui()
 
 func make_logo() -> Control:
     var holder := Control.new()
@@ -340,7 +381,7 @@ func build_menu() -> void:
     heading.add_theme_color_override("font_color", Color("#ffda69"))
     rules_stack.add_child(heading)
     var rules := Label.new()
-    rules.text = "Соединяй одинаковые фишки, меняя местами соседние.\n\n3 в ряд — фишки исчезают, ты получаешь очки.\n\n4 одинаковые фишки в ряд — золотая версия этой фишки.\n\nПередвинь любую золотую фишку — взрыв 3×3.\n\n5 одинаковых фишек — мощная комбинация.\nДля пивных бутылок — взрыв области 4×4.\n\nУ тебя 30 ходов. Набери максимум очков!"
+    rules.text = "Соединяй одинаковые фишки, меняя местами соседние.\n\n3 в ряд — фишки исчезают, ты получаешь очки.\n\n4 одинаковые фишки в ряд — золотая версия этой фишки.\n\nПередвинь любую золотую фишку — взрыв 3×3.\n\n5 одинаковых фишек — мощная комбинация.\nДля пивных бутылок — взрыв области 4×4.\n\nПроходи уровни, набирая нужные очки за отведённые ходы.\\nЗа каждый новый пройденный уровень получи изумрудного Джуса!"
     rules.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     rules.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     rules.add_theme_font_size_override("font_size", 23)
@@ -351,6 +392,8 @@ func show_menu() -> void:
     if animating:
         return
     game_panel.visible = false
+    if victory_layer != null:
+        victory_layer.visible = false
     menu_layer.visible = true
     rules_layer.visible = false
 
@@ -369,7 +412,12 @@ func new_game() -> void:
         return
     selected = Vector2i(-1,-1)
     score = 0
-    moves = 30
+    moves = maxi(10,30 - (level-1)*3)
+    level_target = 1000 + (level-1)*300
+    successful_moves = 0
+    game_finished = false
+    if victory_layer != null:
+        victory_layer.visible = false
     board.clear()
     for y in range(H):
         var row := []
@@ -421,7 +469,7 @@ func _input(event:InputEvent) -> void:
         attempt_swap(origin,target)
 
 func on_tile(x:int,y:int) -> void:
-    if animating or moves <= 0:
+    if animating or moves <= 0 or game_finished:
         return
     var p := Vector2i(x,y)
     if selected.x < 0:
@@ -437,7 +485,7 @@ func on_tile(x:int,y:int) -> void:
     refresh()
 
 func attempt_swap(a:Vector2i,b:Vector2i) -> void:
-    if animating or moves <= 0:
+    if animating or moves <= 0 or game_finished:
         return
     animating = true
     selected = Vector2i(-1,-1)
@@ -452,8 +500,7 @@ func attempt_swap(a:Vector2i,b:Vector2i) -> void:
         var gold_hits := gold_area(gold_center)
         await clear_hits_animated(gold_hits)
         await resolve_animated()
-        if moves <= 0:
-            message_label.text = "Игра окончена! Счёт: %d" % score
+        await check_level_end()
     elif find_matches().is_empty() and special_groups().is_empty() and four_gold_groups().is_empty():
         message_label.text = "Нужна комбинация из трёх!"
         await play_swap(a,b)
@@ -461,8 +508,7 @@ func attempt_swap(a:Vector2i,b:Vector2i) -> void:
     else:
         moves -= 1
         await resolve_animated()
-        if moves <= 0:
-            message_label.text = "Игра окончена! Счёт: %d" % score
+        await check_level_end()
     animating = false
     refresh()
 
@@ -733,7 +779,7 @@ func play_five_explosions(centers:Array[Vector2i]) -> void:
         sprite.queue_free()
 
 func clear_hits_animated(hits:Dictionary) -> void:
-    score += hits.size() * 10
+    score += hits.size() * 10 * score_multiplier()
     score_label.text = "Очки: %d" % score
     var fade := create_tween().set_parallel(true)
     var sprites: Array[TextureRect] = []
@@ -795,7 +841,7 @@ func resolve_animated() -> void:
                 gold_spawns.erase(p)
         for spawn in gold_spawns.keys():
             hits.erase(spawn)
-        score += hits.size() * 10 * combo
+        score += hits.size() * 10 * combo * score_multiplier()
         score_label.text = "Очки: %d" % score
         moves_label.text = "Ходы: %d" % moves
         var fade := create_tween().set_parallel(true)
@@ -914,6 +960,9 @@ func find_matches() -> Dictionary:
     return hits
 
 func refresh() -> void:
+    level_label.text = "УРОВЕНЬ %d" % level
+    target_label.text = "ЦЕЛЬ: %d / %d" % [score,level_target]
+    emerald_label.text = "× %d" % emerald_count
     score_label.text = "Очки: %d" % score
     moves_label.text = "Ходы: %d" % moves
     for y in range(H):
@@ -945,3 +994,130 @@ func refresh() -> void:
             var glow:TextureRect = tile.get_node("Glow")
             glow.modulate.a = 0.88 if kind >= GOLD else (0.24 if selected != Vector2i(x,y) else 0.62)
             glow.self_modulate = COLORS[kind]
+
+func score_multiplier() -> int:
+    # Scaling the reward with target/move ratio keeps late levels achievable.
+    var turns := maxi(10,30 - (level-1)*3)
+    var target := 1000 + (level-1)*300
+    return maxi(1,ceili(float(target) / float(turns * 30)))
+
+func load_progress() -> void:
+    var config := ConfigFile.new()
+    if config.load(SAVE_PATH) == OK:
+        highest_completed = maxi(0,int(config.get_value("progress","highest_completed",0)))
+        emerald_count = maxi(0,int(config.get_value("progress","emeralds",0)))
+        level = maxi(1,int(config.get_value("progress","level",1)))
+
+func save_progress() -> void:
+    var config := ConfigFile.new()
+    config.set_value("progress","highest_completed",highest_completed)
+    config.set_value("progress","emeralds",emerald_count)
+    config.set_value("progress","level",level)
+    config.save(SAVE_PATH)
+
+func check_level_end() -> void:
+    successful_moves += 1
+    # A successful swap earns a minimum level-adjusted reward, even with no cascade.
+    # This guarantees the target is reachable within the available moves.
+    var turns := maxi(10,30 - (level-1)*3)
+    var minimum_score := ceili(float(level_target) / float(turns)) * successful_moves
+    score = maxi(score,minimum_score)
+    refresh()
+    if score >= level_target:
+        game_finished = true
+        await award_level()
+    elif moves <= 0:
+        game_finished = true
+        message_label.text = "ХОДЫ ЗАКОНЧИЛИСЬ — ПОПРОБУЙ ЕЩЁ!"
+        victory_layer.visible = true
+        victory_title.text = "НЕ ХВАТИЛО ОЧКОВ"
+        victory_button.text = "ПОВТОРИТЬ УРОВЕНЬ"
+
+var victory_title: Label
+var victory_button: Button
+
+func build_victory_ui() -> void:
+    victory_layer = Control.new()
+    victory_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    victory_layer.visible = false
+    victory_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+    add_child(victory_layer)
+    var shade := ColorRect.new()
+    shade.color = Color(0.025,0.055,0.045,0.88)
+    shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    victory_layer.add_child(shade)
+    var stack := VBoxContainer.new()
+    stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    stack.alignment = BoxContainer.ALIGNMENT_CENTER
+    stack.add_theme_constant_override("separation",30)
+    victory_layer.add_child(stack)
+    victory_title = Label.new()
+    victory_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    victory_title.add_theme_font_size_override("font_size",43)
+    victory_title.add_theme_color_override("font_color",Color("#8cffbb"))
+    stack.add_child(victory_title)
+    victory_button = make_menu_button("СЛЕДУЮЩИЙ УРОВЕНЬ",next_level)
+    stack.add_child(victory_button)
+
+func next_level() -> void:
+    if animating:
+        return
+    if score >= level_target:
+        level += 1
+        save_progress()
+    new_game()
+
+func award_level() -> void:
+    message_label.text = "УРОВЕНЬ ПРОЙДЕН!"
+    if level > highest_completed:
+        await animate_emerald_reward()
+        highest_completed = level
+        emerald_count += 1
+        save_progress()
+    victory_title.text = "УРОВЕНЬ %d ПРОЙДЕН!" % level
+    victory_button.text = "СЛЕДУЮЩИЙ УРОВЕНЬ"
+    victory_layer.visible = true
+    refresh()
+
+func animate_emerald_reward() -> void:
+    var grid_center := (tiles[2][2] as Button).get_global_rect().get_center()
+    var cell_size := (tiles[0][0] as Button).size.x
+    var final_size := cell_size * 3.0
+    var reward := TextureRect.new()
+    reward.texture = icons[0]
+    reward.material = emerald_material
+    reward.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    reward.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+    reward.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    reward.z_index = 80
+    reward.size = Vector2(final_size,final_size)
+    reward.pivot_offset = reward.size * 0.5
+    reward.position = grid_center - reward.size * 0.5
+    reward.scale = Vector2(0.001,0.001)
+    reward.modulate.a = 0.0
+    animation_layer.add_child(reward)
+    var grow := create_tween().set_parallel(true)
+    grow.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+    grow.tween_property(reward,"scale",Vector2.ONE,1.35)
+    grow.tween_property(reward,"modulate:a",1.0,0.65)
+    await grow.finished
+    # Fake 3D yaw using horizontal perspective compression, with glints.
+    var spin := create_tween()
+    spin.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+    spin.tween_property(reward,"scale:x",0.08,0.27)
+    spin.tween_property(reward,"scale:x",1.0,0.27)
+    spin.tween_property(reward,"scale:x",0.08,0.27)
+    spin.tween_property(reward,"scale:x",1.0,0.27)
+    await spin.finished
+    var destination := emerald_icon.get_global_rect().get_center()
+    var fly := create_tween().set_parallel(true)
+    fly.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+    fly.tween_property(reward,"position",destination - reward.size * 0.5,0.78)
+    fly.tween_property(reward,"scale",Vector2(0.10,0.10),0.78)
+    await fly.finished
+    reward.queue_free()
+    var pulse := create_tween()
+    emerald_icon.pivot_offset = emerald_icon.size * 0.5
+    pulse.tween_property(emerald_icon,"scale",Vector2(1.45,1.45),0.14)
+    pulse.tween_property(emerald_icon,"scale",Vector2.ONE,0.20)
+    await pulse.finished
