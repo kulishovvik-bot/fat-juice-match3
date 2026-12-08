@@ -30,6 +30,68 @@ const SWIPE_THRESHOLD := 24.0
 var touch_origin := Vector2i(-1,-1)
 var touch_start := Vector2.ZERO
 
+var idle_clocks: Array = []
+var idle_next: Array = []
+var idle_tweens: Dictionary = {}
+var idle_rng := RandomNumberGenerator.new()
+
+func _process(delta:float) -> void:
+    if not game_panel or not game_panel.visible or animating:
+        return
+    for y in range(H):
+        for x in range(W):
+            var art:TextureRect = tiles[y][x].get_node("Art")
+            if not art.visible:
+                continue
+            idle_clocks[y][x] += delta
+            if idle_clocks[y][x] >= idle_next[y][x]:
+                idle_clocks[y][x] = 0.0
+                idle_next[y][x] = idle_rng.randf_range(1.6,2.4)
+                play_idle(art,board[y][x])
+
+func play_idle(art:TextureRect, kind:int) -> void:
+    var key := art.get_instance_id()
+    if idle_tweens.has(key):
+        var previous:Tween = idle_tweens[key]
+        if previous.is_running():
+            return
+    art.pivot_offset = art.size * 0.5
+    art.scale = Vector2.ONE
+    art.rotation = 0.0
+    var tw := create_tween()
+    idle_tweens[key] = tw
+    if kind == 0 or kind == GOLD:
+        # A quick blink gesture with a subtle squash and recovery.
+        tw.tween_property(art,"scale:y",0.88,0.085).set_trans(Tween.TRANS_SINE)
+        tw.tween_property(art,"scale:y",1.0,0.13).set_trans(Tween.TRANS_BACK)
+    else:
+        var tilt := deg_to_rad(idle_rng.randf_range(2.0,3.8))
+        if idle_rng.randi_range(0,1) == 0:
+            tilt = -tilt
+        tw.tween_property(art,"rotation",tilt,0.09)
+        tw.tween_property(art,"rotation",-tilt * 0.7,0.11)
+        tw.tween_property(art,"rotation",tilt * 0.35,0.09)
+        tw.tween_property(art,"rotation",0.0,0.12)
+    tw.finished.connect(func() -> void:
+        if is_instance_valid(art):
+            art.scale = Vector2.ONE
+            art.rotation = 0.0
+        idle_tweens.erase(key)
+    )
+
+func reset_idle_clocks() -> void:
+    idle_clocks.clear()
+    idle_next.clear()
+    for y in range(H):
+        var clock_row := []
+        var next_row := []
+        for x in range(W):
+            clock_row.append(0.0)
+            next_row.append(idle_rng.randf_range(0.15,2.4))
+        idle_clocks.append(clock_row)
+        idle_next.append(next_row)
+
+
 func _ready() -> void:
     for path in ICON_PATHS:
         icons.append(load(path))
@@ -37,7 +99,9 @@ func _ready() -> void:
     icons.append(icons[0])
     golden_material = ShaderMaterial.new()
     golden_material.shader = load("res://gold_juice.gdshader")
+    idle_rng.randomize()
     build_ui()
+    reset_idle_clocks()
     build_menu()
     new_game()
     show_menu()
@@ -302,6 +366,7 @@ func new_game() -> void:
         board.append(row)
     touch_origin = Vector2i(-1,-1)
     message_label.text = ""
+    reset_idle_clocks()
     refresh()
 
 func cell_at(screen_pos:Vector2) -> Vector2i:
