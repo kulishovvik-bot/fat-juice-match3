@@ -1347,6 +1347,53 @@ func create_emerald_coin(resolution:int) -> Dictionary:
     facet_instance.material_override = facet_material
     spinner.add_child(facet_instance)
 
+    # Uneven natural emerald crystal on the front and back annular surface.
+    # The smooth face is not part of this geometry and stays un-faceted.
+    for side in range(2):
+        var ring_surface := SurfaceTool.new()
+        ring_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+        var segments := 32
+        var outer_radius := 0.955
+        var inner_radius := 0.68
+        var z_sign := 1.0 if side == 0 else -1.0
+        for i in range(segments):
+            var a0 := TAU * float(i) / float(segments)
+            var a1 := TAU * float(i + 1) / float(segments)
+            var mid := (a0+a1)*0.5
+            var noise := sin(float(i)*12.9898)*43758.5453
+            var frac := noise - floor(noise)
+            var noise2 := sin(float(i)*78.233)*15631.743
+            var frac2 := noise2 - floor(noise2)
+            var inner := inner_radius + (frac-.5)*0.095
+            var outer := outer_radius + (frac2-.5)*0.06
+            var height_offset := (frac-.5)*0.085
+            var v0 := Vector3(cos(a0)*inner,sin(a0)*inner,z_sign*(0.232+height_offset))
+            var v1 := Vector3(cos(a1)*inner,sin(a1)*inner,z_sign*(0.232-height_offset*0.4))
+            var v2 := Vector3(cos(mid)*outer,sin(mid)*outer,z_sign*(0.257+height_offset*0.8))
+            var v3 := Vector3(cos(a0)*outer,sin(a0)*outer,z_sign*(0.225+height_offset*0.4))
+            var v4 := Vector3(cos(a1)*outer,sin(a1)*outer,z_sign*(0.237-height_offset))
+            var green_a := Color(0.018,0.42+frac*0.43,0.14+frac2*0.26,1)
+            var green_b := Color(0.018,0.24+frac2*0.47,0.12+frac*0.24,1)
+            for vertex in [v0,v1,v2]:
+                ring_surface.set_color(green_a)
+                ring_surface.add_vertex(vertex)
+            for vertex in [v3,v2,v4]:
+                ring_surface.set_color(green_b)
+                ring_surface.add_vertex(vertex)
+        ring_surface.generate_normals()
+        var natural_ring := MeshInstance3D.new()
+        natural_ring.mesh = ring_surface.commit()
+        var crystal_material := StandardMaterial3D.new()
+        crystal_material.vertex_color_use_as_albedo = true
+        crystal_material.metallic = 0.30
+        crystal_material.roughness = 0.12
+        crystal_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+        crystal_material.emission_enabled = true
+        crystal_material.emission = Color("#075b36")
+        crystal_material.emission_energy_multiplier = 0.28
+        natural_ring.material_override = crystal_material
+        spinner.add_child(natural_ring)
+
     var face_shader := ShaderMaterial.new()
     face_shader.shader = load("res://emerald_coin_face.gdshader")
     face_shader.set_shader_parameter("face_texture",icons[0])
