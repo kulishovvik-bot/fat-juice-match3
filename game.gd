@@ -6,6 +6,7 @@ const KINDS = 5
 const GOLD = 5
 const COLORS = [Color("#e9b44c"),Color("#38a856"),Color("#a16d47"),Color("#d73547"),Color("#e6c14d"),Color("#ffd700")]
 var icons: Array[Texture2D] = []
+var golden_material: ShaderMaterial
 var board: Array = []
 var tiles: Array = []
 var selected := Vector2i(-1,-1)
@@ -30,6 +31,8 @@ func _ready() -> void:
         icons.append(load(path))
     # Use the imported texture directly; avoid GPU texture readback on Android.
     icons.append(icons[0])
+    golden_material = ShaderMaterial.new()
+    golden_material.shader = load("res://gold_juice.gdshader")
     build_ui()
     new_game()
 
@@ -295,7 +298,7 @@ func floating_icon(kind:int, at:Vector2, dimensions:Vector2) -> TextureRect:
     var sprite := TextureRect.new()
     sprite.texture = icons[kind]
     if kind == GOLD:
-        sprite.modulate = Color("#ffdb3d")
+        sprite.material = golden_material
     sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
     sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
     sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -740,7 +743,8 @@ func refresh() -> void:
             var kind:int = board[y][x]
             var art:TextureRect = tile.get_node("Art")
             art.texture = icons[kind]
-            art.modulate = Color("#ffdb3d") if kind == GOLD else Color.WHITE
+            art.modulate = Color.WHITE
+            art.material = golden_material if kind == GOLD else null
             var style := StyleBoxFlat.new()
             style.bg_color = Color(0.0,0.0,0.0,0.0)
             style.set_border_width_all(0)
@@ -752,5 +756,5 @@ func refresh() -> void:
             tile.add_theme_stylebox_override("focus",style)
             tile.add_theme_stylebox_override("disabled",style)
             var glow:TextureRect = tile.get_node("Glow")
-            glow.modulate.a = 0.24 if selected != Vector2i(x,y) else 0.62
+            glow.modulate.a = 0.88 if kind == GOLD else (0.24 if selected != Vector2i(x,y) else 0.62)
             glow.self_modulate = COLORS[kind]
