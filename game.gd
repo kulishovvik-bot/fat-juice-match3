@@ -66,9 +66,12 @@ func play_idle(art:TextureRect, kind:int) -> void:
         var eye_material:ShaderMaterial = art.material as ShaderMaterial
         if eye_material == null:
             return
-        tw.tween_method(func(value:float) -> void: eye_material.set_shader_parameter("blink",value),0.0,1.0,0.095)
-        tw.tween_interval(0.055)
-        tw.tween_method(func(value:float) -> void: eye_material.set_shader_parameter("blink",value),1.0,0.0,0.12)
+        # Six visual phases, one complete blink lasting exactly 0.70 seconds.
+        tw.tween_method(func(value:float) -> void: eye_material.set_shader_parameter("blink",value),0.0,0.5,0.10)
+        tw.tween_method(func(value:float) -> void: eye_material.set_shader_parameter("blink",value),0.5,1.0,0.12)
+        tw.tween_interval(0.10)
+        tw.tween_method(func(value:float) -> void: eye_material.set_shader_parameter("blink",value),1.0,0.5,0.18)
+        tw.tween_method(func(value:float) -> void: eye_material.set_shader_parameter("blink",value),0.5,0.0,0.20)
     else:
         var tilt := deg_to_rad(idle_rng.randf_range(2.0,3.8))
         if idle_rng.randi_range(0,1) == 0:
