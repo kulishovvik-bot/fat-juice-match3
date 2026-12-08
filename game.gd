@@ -4,8 +4,8 @@ const W = 6
 const H = 6
 const ICON_PATHS = ["res://assets/juice.png", "res://assets/zhigulevskoe.png", "res://assets/ohota.png", "res://assets/corvus.png", "res://assets/energy.png"]
 const KINDS = 5
-const GOLD = 5
-const COLORS = [Color("#e9b44c"),Color("#38a856"),Color("#a16d47"),Color("#d73547"),Color("#e6c14d"),Color("#ffd700")]
+const GOLD = 5 # Gold variants occupy 5..9, matching the five base kinds
+const COLORS = [Color("#e9b44c"),Color("#38a856"),Color("#a16d47"),Color("#d73547"),Color("#e6c14d"),Color("#ffd700"),Color("#ffd700"),Color("#ffd700"),Color("#ffd700"),Color("#ffd700")]
 var icons: Array[Texture2D] = []
 var golden_material: ShaderMaterial
 var game_panel: VBoxContainer
@@ -92,7 +92,8 @@ func _ready() -> void:
     for path in ICON_PATHS:
         icons.append(load(path))
     # Use the imported texture directly; avoid GPU texture readback on Android.
-    icons.append(icons[0])
+    for kind in range(KINDS):
+        icons.append(icons[kind])
     golden_material = ShaderMaterial.new()
     golden_material.shader = load("res://gold_juice.gdshader")
     idle_rng.randomize()
@@ -102,35 +103,25 @@ func _ready() -> void:
     new_game()
     show_menu()
 
-func four_juice_groups() -> Array:
+func four_gold_groups() -> Array:
     var groups: Array = []
-    # Exactly four straight Juice tiles; longer lines keep their 5-match power.
-    for y in range(H):
-        for x in range(W-3):
-            if x > 0 and board[y][x-1] == 0:
-                continue
-            if x+4 < W and board[y][x+4] == 0:
-                continue
-            var valid := true
-            for k in range(4):
-                if board[y][x+k] != 0:
-                    valid = false
-                    break
-            if valid:
-                groups.append([Vector2i(x,y),Vector2i(x+1,y),Vector2i(x+2,y),Vector2i(x+3,y)])
-    for x in range(W):
-        for y in range(H-3):
-            if y > 0 and board[y-1][x] == 0:
-                continue
-            if y+4 < H and board[y+4][x] == 0:
-                continue
-            var valid := true
-            for k in range(4):
-                if board[y+k][x] != 0:
-                    valid = false
-                    break
-            if valid:
-                groups.append([Vector2i(x,y),Vector2i(x,y+1),Vector2i(x,y+2),Vector2i(x,y+3)])
+    for kind in range(KINDS):
+        for y in range(H):
+            for x in range(W - 3):
+                if x > 0 and board[y][x - 1] == kind:
+                    continue
+                if x + 4 < W and board[y][x + 4] == kind:
+                    continue
+                if board[y][x] == kind and board[y][x + 1] == kind and board[y][x + 2] == kind and board[y][x + 3] == kind:
+                    groups.append({"kind":kind,"cells":[Vector2i(x,y),Vector2i(x+1,y),Vector2i(x+2,y),Vector2i(x+3,y)]})
+        for x in range(W):
+            for y in range(H - 3):
+                if y > 0 and board[y - 1][x] == kind:
+                    continue
+                if y + 4 < H and board[y + 4][x] == kind:
+                    continue
+                if board[y][x] == kind and board[y + 1][x] == kind and board[y + 2][x] == kind and board[y + 3][x] == kind:
+                    groups.append({"kind":kind,"cells":[Vector2i(x,y),Vector2i(x,y+1),Vector2i(x,y+2),Vector2i(x,y+3)]})
     return groups
 
 func gold_area(center:Vector2i) -> Dictionary:
@@ -145,7 +136,7 @@ func gold_area(center:Vector2i) -> Dictionary:
 func activate_gold(center:Vector2i) -> void:
     var rect := tile_rect(center)
     var origin := rect.position + rect.size * 0.5
-    var sprite := floating_icon(GOLD,rect.position,rect.size)
+    var sprite := floating_icon(board[center.y][center.x],rect.position,rect.size)
     sprite.z_index = 28
     set_art_visible(center,false)
     var swell := create_tween().set_parallel(true)
@@ -274,9 +265,38 @@ func make_logo() -> Control:
 func make_menu_button(text_value:String, callback:Callable) -> Button:
     var btn := Button.new()
     btn.text = text_value
-    btn.custom_minimum_size = Vector2(360, 88)
+    btn.custom_minimum_size = Vector2(430, 104)
     btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-    btn.add_theme_font_size_override("font_size", 29)
+    btn.add_theme_font_size_override("font_size", 32 if text_value.length() > 8 else 39)
+    btn.add_theme_color_override("font_color",Color("#76400c"))
+    btn.add_theme_color_override("font_hover_color",Color("#673406"))
+    btn.add_theme_color_override("font_pressed_color",Color("#522800"))
+    btn.add_theme_color_override("font_shadow_color",Color(1.0,0.88,0.50,0.95))
+    btn.add_theme_constant_override("shadow_offset_x",1)
+    btn.add_theme_constant_override("shadow_offset_y",2)
+    var normal := StyleBoxFlat.new()
+    normal.bg_color = Color("#dba83d")
+    normal.set_corner_radius_all(26)
+    normal.set_border_width_all(4)
+    normal.border_color = Color("#ffe69a")
+    normal.shadow_color = Color(0.25,0.10,0.01,0.75)
+    normal.shadow_size = 12
+    normal.shadow_offset = Vector2(0,7)
+    normal.content_margin_left = 22
+    normal.content_margin_right = 22
+    normal.content_margin_top = 12
+    normal.content_margin_bottom = 12
+    var hover:StyleBoxFlat = normal.duplicate() as StyleBoxFlat
+    hover.bg_color = Color("#f1c75e")
+    var pressed:StyleBoxFlat = normal.duplicate() as StyleBoxFlat
+    pressed.bg_color = Color("#ad741c")
+    pressed.shadow_size = 3
+    pressed.shadow_offset = Vector2(0,2)
+    pressed.border_color = Color("#8d520c")
+    btn.add_theme_stylebox_override("normal",normal)
+    btn.add_theme_stylebox_override("hover",hover)
+    btn.add_theme_stylebox_override("pressed",pressed)
+    btn.add_theme_stylebox_override("focus",normal)
     btn.pressed.connect(callback)
     return btn
 
@@ -319,7 +339,7 @@ func build_menu() -> void:
     heading.add_theme_color_override("font_color", Color("#ffda69"))
     rules_stack.add_child(heading)
     var rules := Label.new()
-    rules.text = "Соединяй одинаковые фишки, меняя местами соседние.\n\n3 в ряд — фишки исчезают, ты получаешь очки.\n\n4 Джуса в ряд — появляется Золотой Джус.\n\nПередвинь Золотого Джуса — взрыв 3×3.\n\n5 одинаковых фишек — мощная комбинация.\nДля пивных бутылок — взрыв области 4×4.\n\nУ тебя 30 ходов. Набери максимум очков!"
+    rules.text = "Соединяй одинаковые фишки, меняя местами соседние.\n\n3 в ряд — фишки исчезают, ты получаешь очки.\n\n4 одинаковые фишки в ряд — золотая версия этой фишки.\n\nПередвинь любую золотую фишку — взрыв 3×3.\n\n5 одинаковых фишек — мощная комбинация.\nДля пивных бутылок — взрыв области 4×4.\n\nУ тебя 30 ходов. Набери максимум очков!"
     rules.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     rules.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     rules.add_theme_font_size_override("font_size", 23)
@@ -424,16 +444,16 @@ func attempt_swap(a:Vector2i,b:Vector2i) -> void:
     await play_swap(a,b)
     swap(a,b)
     refresh()
-    if board[b.y][b.x] == GOLD or board[a.y][a.x] == GOLD:
+    if board[b.y][b.x] >= GOLD or board[a.y][a.x] >= GOLD:
         moves -= 1
-        var gold_center := b if board[b.y][b.x] == GOLD else a
+        var gold_center := b if board[b.y][b.x] >= GOLD else a
         await activate_gold(gold_center)
         var gold_hits := gold_area(gold_center)
         await clear_hits_animated(gold_hits)
         await resolve_animated()
         if moves <= 0:
             message_label.text = "Игра окончена! Счёт: %d" % score
-    elif find_matches().is_empty() and special_groups().is_empty() and four_juice_groups().is_empty():
+    elif find_matches().is_empty() and special_groups().is_empty() and four_gold_groups().is_empty():
         message_label.text = "Нужна комбинация из трёх!"
         await play_swap(a,b)
         swap(a,b)
@@ -452,7 +472,7 @@ func tile_rect(p:Vector2i) -> Rect2:
 func floating_icon(kind:int, at:Vector2, dimensions:Vector2) -> TextureRect:
     var sprite := TextureRect.new()
     sprite.texture = icons[kind]
-    if kind == GOLD:
+    if kind >= GOLD:
         sprite.material = golden_material
     sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
     sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -523,7 +543,7 @@ func special_groups() -> Array:
                                 break
                             if kind == -1:
                                 kind = board[q.y][q.x]
-                            if kind < 0 or kind == GOLD or board[q.y][q.x] != kind:
+                            if kind < 0 or kind >= GOLD or board[q.y][q.x] != kind:
                                 valid = false
                                 break
                             cells.append(q)
@@ -736,7 +756,7 @@ func resolve_animated() -> void:
     while true:
         var hits := find_matches()
         var groups := special_groups()
-        var fours := four_juice_groups()
+        var fours := four_gold_groups()
         if hits.is_empty() and groups.is_empty() and fours.is_empty():
             break
         combo += 1
@@ -749,15 +769,16 @@ func resolve_animated() -> void:
                 hits[p] = true
         var gold_spawns := {}
         for four in fours:
-            var spawn:Vector2i = four[1]
+            var cells:Array = four["cells"]
+            var spawn:Vector2i = cells[1]
             var blocked := false
-            for p in four:
+            for p in cells:
                 if centers.has(p):
                     blocked = true
             if blocked:
                 continue
             # Keep one of the four tiles and turn it gold after clearing.
-            gold_spawns[spawn] = true
+            gold_spawns[spawn] = GOLD + int(four["kind"])
             for p in four:
                 if p != spawn:
                     hits[p] = true
@@ -801,7 +822,7 @@ func resolve_animated() -> void:
         for p in hits.keys():
             board[p.y][p.x] = -1
         for spawn in gold_spawns.keys():
-            board[spawn.y][spawn.x] = GOLD
+            board[spawn.y][spawn.x] = int(gold_spawns[spawn])
         await fall_animated()
     if explosions > 0:
         message_label.text = "ВЗРЫВ x%d! Комбо x%d!" % [explosions,combo]
@@ -873,7 +894,7 @@ func find_matches() -> Dictionary:
             var e := x+1
             while e < W and board[y][e] == board[y][x]:
                 e += 1
-            if board[y][x] >= 0 and board[y][x] != GOLD and e-x >= 3:
+            if board[y][x] >= 0 and board[y][x] < GOLD and e-x >= 3:
                 for i in range(x,e):
                     hits[Vector2i(i,y)] = true
             x = e
@@ -883,7 +904,7 @@ func find_matches() -> Dictionary:
             var e := y+1
             while e < H and board[e][x] == board[y][x]:
                 e += 1
-            if board[y][x] >= 0 and board[y][x] != GOLD and e-y >= 3:
+            if board[y][x] >= 0 and board[y][x] < GOLD and e-y >= 3:
                 for i in range(y,e):
                     hits[Vector2i(x,i)] = true
             y = e
@@ -899,7 +920,7 @@ func refresh() -> void:
             var art:TextureRect = tile.get_node("Art")
             art.texture = icons[kind]
             art.modulate = Color.WHITE
-            if kind == GOLD:
+            if kind >= GOLD:
                 var wanted_shader:Shader = golden_material.shader
                 var existing:ShaderMaterial = art.material as ShaderMaterial
                 if existing == null or existing.shader != wanted_shader:
@@ -919,5 +940,5 @@ func refresh() -> void:
             tile.add_theme_stylebox_override("focus",style)
             tile.add_theme_stylebox_override("disabled",style)
             var glow:TextureRect = tile.get_node("Glow")
-            glow.modulate.a = 0.88 if kind == GOLD else (0.24 if selected != Vector2i(x,y) else 0.62)
+            glow.modulate.a = 0.88 if kind >= GOLD else (0.24 if selected != Vector2i(x,y) else 0.62)
             glow.self_modulate = COLORS[kind]
