@@ -1,0 +1,5 @@
+.godot/
+*.import
+build/
+build-*.log
+mascot/*_Image_*.png

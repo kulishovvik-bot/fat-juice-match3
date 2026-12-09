@@ -89,6 +89,14 @@ jobs:
             echo 'GDScript compilation failed; refusing to publish APK'
             exit 1
           fi
+      - name: Verify skeletal mascot playlist and bounds
+        run: |
+          set -euo pipefail
+          timeout 90s godot --headless --path . --script tests/mascot_smoke.gd 2>&1 | tee build-mascot.log
+          grep -q 'MASCOT PASS' build-mascot.log
+          if grep -Ei 'SCRIPT ERROR|Parse Error|Assertion failed|ERROR:' build-mascot.log; then
+            exit 1
+          fi
       - name: Export Android APK
         run: |
           mkdir -p build

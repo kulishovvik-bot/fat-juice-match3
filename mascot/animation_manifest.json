@@ -1,0 +1,72 @@
+{
+  "source_sha256": "605e3e136827cf3a0c5b06779b0e9b45db175d32a99084e5164d9ee6232c8927",
+  "bones": 52,
+  "vertices": 7887,
+  "repaired_vertices": 421,
+  "samples": 1976,
+  "blend_seconds": 0.35,
+  "animation_bounds": {
+    "position": [
+      -1.0658030289634999,
+      -0.2056535107210037,
+      -0.9334477745486603
+    ],
+    "size": [
+      2.1183345939647076,
+      2.8156366907355945,
+      1.6650604833896268
+    ]
+  },
+  "clips": [
+    {
+      "name": "Idle",
+      "seconds": 4,
+      "tracks": 156
+    },
+    {
+      "name": "Greeting",
+      "seconds": 3.200000047683716,
+      "tracks": 156
+    },
+    {
+      "name": "Happy",
+      "seconds": 3,
+      "tracks": 156
+    },
+    {
+      "name": "Celebrate",
+      "seconds": 3.4000000953674316,
+      "tracks": 156
+    },
+    {
+      "name": "Super Combo",
+      "seconds": 3.5999999046325684,
+      "tracks": 156
+    },
+    {
+      "name": "Surprise",
+      "seconds": 2.4000000953674316,
+      "tracks": 156
+    },
+    {
+      "name": "Sad",
+      "seconds": 3.200000047683716,
+      "tracks": 156
+    },
+    {
+      "name": "Victory",
+      "seconds": 4,
+      "tracks": 156
+    },
+    {
+      "name": "Walking",
+      "seconds": 1.0333333015441895,
+      "tracks": 156
+    },
+    {
+      "name": "Running",
+      "seconds": 0.6333333253860474,
+      "tracks": 156
+    }
+  ]
+}
