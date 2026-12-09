@@ -1323,18 +1323,40 @@ func create_emerald_coin(resolution:int) -> Dictionary:
     if glb_scene != null:
         var model := glb_scene.instantiate() as Node3D
         spinner.add_child(model)
-        # Meshy coin dimensions are approximately 1.90 x 1.90 x 0.76.
-        model.scale = Vector3(0.94,0.94,0.94)
+        # Meshy coin is a circular relief in its local XY plane; its face looks toward +Z.
+        # Keep the entire circular rim in frame and rotate around the coin's vertical axis.
+        var bounds := AABB()
+        var have_bounds := false
+        var meshes: Array[MeshInstance3D] = []
+        if model is MeshInstance3D:
+            meshes.append(model as MeshInstance3D)
+        for node in model.find_children("*", "MeshInstance3D", true, false):
+            meshes.append(node as MeshInstance3D)
+        for mesh_node in meshes:
+            var mesh_bounds := mesh_node.get_aabb()
+            var mesh_transform := model.global_transform.affine_inverse() * mesh_node.global_transform
+            var transformed := mesh_transform * mesh_bounds
+            if not have_bounds:
+                bounds = transformed
+                have_bounds = true
+            else:
+                bounds = bounds.merge(transformed)
+        if have_bounds:
+            var center := bounds.get_center()
+            var diameter := maxf(bounds.size.x, bounds.size.y)
+            var fitted_scale := 1.85 / maxf(diameter, 0.001)
+            model.scale = Vector3.ONE * fitted_scale
+            model.position = -center * fitted_scale
         var emerald := StandardMaterial3D.new()
-        emerald.albedo_color = Color("#08c96b")
-        emerald.metallic = 0.42
-        emerald.roughness = 0.13
-        emerald.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
+        emerald.albedo_color = Color("#06bd70")
+        emerald.metallic = 0.28
+        emerald.roughness = 0.24
         emerald.emission_enabled = true
-        emerald.emission = Color("#006b3c")
-        emerald.emission_energy_multiplier = 0.18
-        for mesh_node in model.find_children("*","MeshInstance3D",true,false):
-            (mesh_node as MeshInstance3D).material_override = emerald
+        emerald.emission = Color("#064b2e")
+        emerald.emission_energy_multiplier = 0.10
+        emerald.cull_mode = BaseMaterial3D.CULL_DISABLED
+        for mesh_node in meshes:
+            mesh_node.material_override = emerald
 
     var camera := Camera3D.new()
     camera.projection = Camera3D.PROJECTION_ORTHOGONAL
