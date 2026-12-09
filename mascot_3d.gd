@@ -7,6 +7,8 @@ var reaction_time := 0.0
 var root_scale := Vector3.ONE
 var base_position := Vector3.ZERO
 var pivot: Node3D
+var mesh_bounds := AABB()
+var view_camera: Camera3D
 
 func _ready() -> void:
     mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -25,6 +27,7 @@ func _ready() -> void:
     camera.fov = 42.0
     world.add_child(camera)
     camera.current = true
+    view_camera = camera
     var light := DirectionalLight3D.new()
     light.rotation_degrees = Vector3(-35, -35, 0)
     light.light_energy = 1.8
@@ -43,13 +46,53 @@ func _ready() -> void:
     pivot.add_child(model)
     # Automatically normalize imported mesh size and center it for the camera.
     var bounds := _bounds(model)
+    mesh_bounds = bounds
     if bounds.size.length() > 0.001:
         var center := bounds.get_center()
-        var factor := 4.0 * 1.7 / maxf(bounds.size.x, maxf(bounds.size.y, bounds.size.z))
+        var factor := _fit_scale(bounds)
         model.scale = Vector3.ONE * factor
         model.position = -center * factor
         root_scale = model.scale
         base_position = model.position
+
+# Find the largest scale that keeps every corner within 90% of the board,
+# including a complete turn, maximum jump, reaction tilt and slight growth.
+func _fit_scale(bounds: AABB) -> float:
+    var low := 0.0
+    var high := 8.0 / maxf(bounds.size.x, maxf(bounds.size.y, bounds.size.z))
+    for iteration in range(24):
+        var mid := (low + high) * 0.5
+        if _fits_in_board(bounds, mid):
+            low = mid
+        else:
+            high = mid
+    return low * 0.995
+
+func _fits_in_board(bounds: AABB, factor: float) -> bool:
+    var center := bounds.get_center()
+    var screen := Vector2(548, 548)
+    var margin := screen * 0.05
+    # Max displacement: super jump (0.27), idle bob (0.028).
+    for yaw_step in range(36):
+        var yaw := TAU * float(yaw_step) / 36.0
+        for tilt in [-0.24, 0.0, 0.24]:
+            for jump in [0.0, 0.298]:
+                for x in [0.0, 1.0]:
+                    for y in [0.0, 1.0]:
+                        for z in [0.0, 1.0]:
+                            var corner := bounds.position + bounds.size * Vector3(x, y, z)
+                            var point := (corner - center) * factor * 1.04
+                            point = point.rotated(Vector3(0, 0, 1), tilt)
+                            point = point.rotated(Vector3.UP, yaw)
+                            point.y += jump
+                            if view_camera.is_position_behind(point):
+                                return false
+                            var projected := view_camera.unproject_position(point)
+                            if projected.x < margin.x or projected.x > screen.x - margin.x:
+                                return false
+                            if projected.y < margin.y or projected.y > screen.y - margin.y:
+                                return false
+    return true
 
 func _bounds(node: Node3D) -> AABB:
     var result := AABB()
