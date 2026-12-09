@@ -256,7 +256,18 @@ func build_ui() -> void:
     grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
     grid.add_theme_constant_override("h_separation",4)
     grid.add_theme_constant_override("v_separation",4)
-    panel.add_child(grid)
+    var board_stack := Control.new()
+    board_stack.custom_minimum_size = Vector2(548, 548)
+    board_stack.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+    panel.add_child(board_stack)
+    mascot = SubViewportContainer.new()
+    mascot.set_script(load("res://mascot_3d.gd"))
+    mascot.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    mascot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    board_stack.add_child(mascot)
+    grid.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    grid.mouse_filter = Control.MOUSE_FILTER_PASS
+    board_stack.add_child(grid)
     for y in range(H):
         var row := []
         for x in range(W):
@@ -292,14 +303,6 @@ func build_ui() -> void:
     var spacer2 := Control.new()
     spacer2.size_flags_vertical = Control.SIZE_EXPAND_FILL
     panel.add_child(spacer2)
-    var mascot_row := HBoxContainer.new()
-    mascot_row.custom_minimum_size = Vector2(0, 112)
-    mascot_row.alignment = BoxContainer.ALIGNMENT_END
-    panel.add_child(mascot_row)
-    mascot = SubViewportContainer.new()
-    mascot.set_script(load("res://mascot_3d.gd"))
-    mascot.custom_minimum_size = Vector2(118, 112)
-    mascot_row.add_child(mascot)
     animation_layer = Control.new()
     animation_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     animation_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
