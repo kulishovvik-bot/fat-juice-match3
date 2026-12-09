@@ -6,13 +6,14 @@ var reaction := "idle"
 var reaction_time := 0.0
 var root_scale := Vector3.ONE
 var base_position := Vector3.ZERO
+var pivot: Node3D
 
 func _ready() -> void:
     mouse_filter = Control.MOUSE_FILTER_IGNORE
     stretch = true
     var vp := SubViewport.new()
     vp.name = "MascotViewport"
-    vp.size = Vector2i(320, 320)
+    vp.size = Vector2i(548, 548)
     vp.transparent_bg = true
     vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
     add_child(vp)
@@ -36,13 +37,15 @@ func _ready() -> void:
     if packed == null:
         push_warning("Mascot GLB could not be imported")
         return
+    pivot = Node3D.new()
+    world.add_child(pivot)
     model = packed.instantiate() as Node3D
-    world.add_child(model)
+    pivot.add_child(model)
     # Automatically normalize imported mesh size and center it for the camera.
     var bounds := _bounds(model)
     if bounds.size.length() > 0.001:
         var center := bounds.get_center()
-        var factor := 1.7 / maxf(bounds.size.x, maxf(bounds.size.y, bounds.size.z))
+        var factor := 4.0 * 1.7 / maxf(bounds.size.x, maxf(bounds.size.y, bounds.size.z))
         model.scale = Vector3.ONE * factor
         model.position = -center * factor
         root_scale = model.scale
@@ -92,6 +95,7 @@ func _process(delta: float) -> void:
         "sad":
             extra_tilt = -0.15 * maxf(0.0, 1.0 - reaction_time / 2.0)
     model.position = base_position + Vector3(0, bob + bounce, 0)
+    pivot.rotation.y = fposmod(elapsed * TAU / 10.0, TAU)
     model.rotation.z = tilt + extra_tilt
     model.scale = root_scale * (1.0 + bounce * 0.12)
     if reaction != "idle" and reaction_time > 2.5:
