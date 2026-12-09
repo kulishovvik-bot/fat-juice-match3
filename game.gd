@@ -1306,7 +1306,8 @@ func award_level() -> void:
     refresh()
 
 func create_emerald_coin(resolution:int) -> Dictionary:
-    # Render a genuine thick 3D emerald coin into a transparent 2D texture.
+    # The approved Meshy GLB replaces the former procedural emerald coin.
+    # Keep the existing 360-degree spin, grow and fly-to-counter animation.
     var viewport := SubViewport.new()
     viewport.size = Vector2i(resolution,resolution)
     viewport.transparent_bg = true
@@ -1318,129 +1319,42 @@ func create_emerald_coin(resolution:int) -> Dictionary:
     var spinner := Node3D.new()
     scene.add_child(spinner)
 
-    var cylinder := CylinderMesh.new()
-    cylinder.top_radius = 0.94
-    cylinder.bottom_radius = 0.94
-    cylinder.height = 0.43
-    cylinder.radial_segments = 24
-    cylinder.rings = 2
-    var edge := MeshInstance3D.new()
-    edge.mesh = cylinder
-    edge.rotation.x = PI * 0.5
-    var edge_material := StandardMaterial3D.new()
-    edge_material.albedo_color = Color("#078b4c")
-    edge_material.metallic = 0.53
-    edge_material.roughness = 0.18
-    edge_material.emission_enabled = true
-    edge_material.emission = Color("#005e36")
-    edge_material.emission_energy_multiplier = 0.35
-    edge.material_override = edge_material
-    spinner.add_child(edge)
-    # Triangulated gemstone facets around the rim, not just a smooth cylinder.
-    var facet_mesh := SurfaceTool.new()
-    facet_mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
-    var facets := 24
-    for i in range(facets):
-        var a0 := TAU * float(i) / float(facets)
-        var a1 := TAU * float(i+1) / float(facets)
-        var midpoint := (a0+a1)*0.5
-        var shade := 0.62 + 0.36 * absf(sin(float(i)*2.71))
-        var facet_color := Color(0.015*shade,0.72*shade,0.30*shade,1.0)
-        var p0 := Vector3(cos(a0)*0.945,sin(a0)*0.945,-0.215)
-        var p1 := Vector3(cos(a1)*0.945,sin(a1)*0.945,-0.215)
-        var p2 := Vector3(cos(midpoint)*0.985,sin(midpoint)*0.985,0.0)
-        var p3 := Vector3(cos(a0)*0.945,sin(a0)*0.945,0.215)
-        var p4 := Vector3(cos(a1)*0.945,sin(a1)*0.945,0.215)
-        for vertex in [p0,p1,p2,p3,p2,p1,p2,p3,p4]:
-            facet_mesh.set_color(facet_color)
-            facet_mesh.add_vertex(vertex)
-    facet_mesh.generate_normals()
-    var facet_instance := MeshInstance3D.new()
-    facet_instance.mesh = facet_mesh.commit()
-    var facet_material := StandardMaterial3D.new()
-    facet_material.vertex_color_use_as_albedo = true
-    facet_material.metallic = 0.38
-    facet_material.roughness = 0.11
-    facet_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-    facet_instance.material_override = facet_material
-    spinner.add_child(facet_instance)
-
-    # Uneven natural emerald crystal on the front and back annular surface.
-    # The smooth face is not part of this geometry and stays un-faceted.
-    for side in range(2):
-        var ring_surface := SurfaceTool.new()
-        ring_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-        var segments := 32
-        var outer_radius := 0.955
-        var inner_radius := 0.68
-        var z_sign := 1.0 if side == 0 else -1.0
-        for i in range(segments):
-            var a0 := TAU * float(i) / float(segments)
-            var a1 := TAU * float(i + 1) / float(segments)
-            var mid := (a0+a1)*0.5
-            var noise: float = sin(float(i)*12.9898)*43758.5453
-            var frac: float = noise - floor(noise)
-            var noise2: float = sin(float(i)*78.233)*15631.743
-            var frac2: float = noise2 - floor(noise2)
-            var inner: float = inner_radius + (frac-.5)*0.095
-            var outer: float = outer_radius + (frac2-.5)*0.06
-            var height_offset: float = (frac-.5)*0.085
-            var v0 := Vector3(cos(a0)*inner,sin(a0)*inner,z_sign*(0.232+height_offset))
-            var v1 := Vector3(cos(a1)*inner,sin(a1)*inner,z_sign*(0.232-height_offset*0.4))
-            var v2 := Vector3(cos(mid)*outer,sin(mid)*outer,z_sign*(0.257+height_offset*0.8))
-            var v3 := Vector3(cos(a0)*outer,sin(a0)*outer,z_sign*(0.225+height_offset*0.4))
-            var v4 := Vector3(cos(a1)*outer,sin(a1)*outer,z_sign*(0.237-height_offset))
-            var green_a := Color(0.018,0.42+frac*0.43,0.14+frac2*0.26,1)
-            var green_b := Color(0.018,0.24+frac2*0.47,0.12+frac*0.24,1)
-            for vertex in [v0,v1,v2]:
-                ring_surface.set_color(green_a)
-                ring_surface.add_vertex(vertex)
-            for vertex in [v3,v2,v4]:
-                ring_surface.set_color(green_b)
-                ring_surface.add_vertex(vertex)
-        ring_surface.generate_normals()
-        var natural_ring := MeshInstance3D.new()
-        natural_ring.mesh = ring_surface.commit()
-        var crystal_material := StandardMaterial3D.new()
-        crystal_material.vertex_color_use_as_albedo = true
-        crystal_material.metallic = 0.30
-        crystal_material.roughness = 0.12
-        crystal_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-        crystal_material.emission_enabled = true
-        crystal_material.emission = Color("#075b36")
-        crystal_material.emission_energy_multiplier = 0.28
-        natural_ring.material_override = crystal_material
-        spinner.add_child(natural_ring)
-
-    var face_shader := ShaderMaterial.new()
-    face_shader.shader = load("res://emerald_coin_face.gdshader")
-    face_shader.set_shader_parameter("face_texture",icons[0])
-    for side in range(2):
-        var face := MeshInstance3D.new()
-        var quad := QuadMesh.new()
-        quad.size = Vector2(1.84,1.84)
-        face.mesh = quad
-        face.material_override = face_shader
-        face.position.z = 0.221 if side == 0 else -0.221
-        if side == 1:
-            face.rotation.y = PI
-        spinner.add_child(face)
+    var glb_scene := load("res://assets/emerald_shock_coin.glb") as PackedScene
+    if glb_scene != null:
+        var model := glb_scene.instantiate() as Node3D
+        spinner.add_child(model)
+        # Meshy coin dimensions are approximately 1.90 x 1.90 x 0.76.
+        model.scale = Vector3(0.94,0.94,0.94)
+        var emerald := StandardMaterial3D.new()
+        emerald.albedo_color = Color("#08c96b")
+        emerald.metallic = 0.42
+        emerald.roughness = 0.13
+        emerald.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
+        emerald.emission_enabled = true
+        emerald.emission = Color("#006b3c")
+        emerald.emission_energy_multiplier = 0.18
+        for mesh_node in model.find_children("*","MeshInstance3D",true,false):
+            (mesh_node as MeshInstance3D).material_override = emerald
 
     var camera := Camera3D.new()
     camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-    camera.size = 2.55
+    camera.size = 2.65
     camera.position = Vector3(0,0,4)
     viewport.add_child(camera)
     camera.look_at(Vector3.ZERO,Vector3.UP)
     camera.current = true
     var key_light := DirectionalLight3D.new()
     key_light.rotation_degrees = Vector3(-35,-35,0)
-    key_light.light_energy = 2.0
+    key_light.light_energy = 2.4
     viewport.add_child(key_light)
     var fill := OmniLight3D.new()
-    fill.position = Vector3(-1.3,1.5,2.0)
-    fill.light_energy = 1.7
+    fill.position = Vector3(-1.5,1.3,2.1)
+    fill.light_energy = 1.8
     viewport.add_child(fill)
+    var rim := OmniLight3D.new()
+    rim.position = Vector3(1.3,-0.6,-1.7)
+    rim.light_energy = 2.0
+    viewport.add_child(rim)
     return {"viewport":viewport,"spinner":spinner}
 
 func animate_emerald_reward() -> void:
